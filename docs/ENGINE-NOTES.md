@@ -93,6 +93,17 @@ over.
 - `flash` fills the screen during the update pass, which the drawing pass then covers.
 - `div` by zero is skipped in the port (the original does not check).
 
+## Sound (see `src/sound.c`)
+- `scene.scn` kind 200 (WAV: PCM, 8 or 16 bit, mono, 11-44 kHz) and kind 300 (MP3). A command
+  names a sound by its place among the current scene's own entries of that kind.
+- `play_sound` (13): sound a (or var b), looping if c. Each effect has a set of copies used in
+  turn; the number appears to be 1 here (read from part of the calling code), so playing one
+  again restarts it. The port gives each effect one voice.
+- `play_audio` (2) / `stop_audio` (3): the one piece of music. A scene change stops it.
+- `set_aud_vol` (155): volume 0..10000 (var d, or c); for MP3 it sets the music playing now,
+  whichever a names. The pause menu uses 7000 and 10000. The port starts new music at full.
+- The port checks its mixer against ffmpeg: music matches at 0.98 or better.
+
 ## Particles (see `src/particle.c`)
 A particle drawing event (kind 15, handled at 0x415800 by its kind alone, never by an action)
 keeps its settings in its record; offsets are listed at the top of `particle.c`.

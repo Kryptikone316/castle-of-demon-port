@@ -18,6 +18,10 @@ int  PHL_MainLoop(void) { return !quit; }
 void PHL_GameQuit(void) { quit = 1; }
 void PHL_ScanInput(void) { }
 uint16_t *PHL_Framebuffer(void) { return frame; }
+/* no sound here: tools/headless.c writes the mixer's output to a file instead */
+int  PHL_AudioStart(void (*mix)(int16_t *stereo, int frames)) { (void)mix; return -1; }
+void PHL_AudioStop(void) { }
+void PHL_AudioStats(PhlAudioStats *out) { out->underruns = out->dropped = 0; out->mix_cpu_ns = 0; }
 
 void PHL_Present(void)
 {

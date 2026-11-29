@@ -35,6 +35,7 @@ static int load_scene(ZgGame *g, int id)
 	g->scene = next;
 	g->obj = obj;
 	zg_particles_start(g);
+	zg_audio(g, AUDIO_STOP_MUSIC, 0, 0);    /* as the original does */
 	fprintf(stderr, "engine: scene %d (%d events) at step %ld\n", id, next.total, g->steps);
 	return 0;
 }

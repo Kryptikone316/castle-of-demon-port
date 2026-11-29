@@ -31,6 +31,17 @@ void PHL_ScanInput(void);       /* SELECT+START quits at once */
 uint16_t *PHL_Framebuffer(void);
 void PHL_Present(void);
 
+/* Sound: from its own thread the platform asks `mix` for 48 kHz stereo as it is
+ * needed. 0 on success; the game runs without sound otherwise. */
+typedef struct {
+	unsigned underruns;     /* times the output ran dry, since the start */
+	unsigned dropped;       /* frames the output would not take */
+	int64_t mix_cpu_ns;     /* processor time the mixing thread has used */
+} PhlAudioStats;
+int  PHL_AudioStart(void (*mix)(int16_t *stereo, int frames));
+void PHL_AudioStop(void);
+void PHL_AudioStats(PhlAudioStats *out);
+
 /* Clocks in nanoseconds: wall, this thread's CPU, the whole process's CPU. */
 int64_t PHL_Now(void);
 int64_t PHL_ThreadCpu(void);

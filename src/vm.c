@@ -194,7 +194,8 @@ void zg_audio(ZgGame *g, int kind, int id, int loop)
 {
 	if (kind == AUDIO_MUSIC) g->music = loop ? id : -1;
 	if (kind == AUDIO_STOP_MUSIC) g->music = -1;
-	if (g->naudio < 32) {
+	if (g->naudio < (int)(sizeof(g->audio) / sizeof(g->audio[0]))) {
+		g->audio[g->naudio].scene = g->scene.id;
 		g->audio[g->naudio].kind = kind;
 		g->audio[g->naudio].id = id;
 		g->audio[g->naudio].loop = loop;
@@ -557,7 +558,10 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		}
 		break;
 	}
-	case 155:       /* set_aud_vol: with the sound output */
+	case 155:       /* set_aud_vol: the music's volume (var d, or c; 10000 full).
+		                 * The original sets whatever music is playing, whichever
+		                 * a names. */
+		zg_audio(g, AUDIO_VOLUME, a, INDEX(d, c));
 		break;
 	case 80:        /* anim_loop */
 		zg_seti(g, self, R_RETVAL, 0);

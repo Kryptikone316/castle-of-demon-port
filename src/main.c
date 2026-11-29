@@ -8,6 +8,7 @@
 #include "PHL.h"
 #include "data.h"
 #include "engine.h"
+#include "sound.h"
 
 #define PICTURE_RATE 30
 #define STEPS_PER_PICTURE 2
@@ -35,30 +36,71 @@ static unsigned read_keys(int scene)
 }
 
 /* Settings live in system.ini beside the game archive, as in the HCL port, and
- * are written with the defaults (English) on the first run. */
-static int read_language(void)
+ * are written with the defaults (English, music 100%) on the first run. */
+typedef struct { int language, music; } Settings;
+
+static Settings read_settings(void)
 {
 	char line[128];
-	int language = ZG_ENGLISH;
+	Settings set = { ZG_ENGLISH, 100 };
 	FILE *f = fopen("system.ini", "r");
 	if (f) {
-		while (fgets(line, sizeof(line), f))
+		while (fgets(line, sizeof(line), f)) {
 			if (!strncmp(line, "language=", 9))
-				language = !strncmp(line + 9, "japanese", 8) ? ZG_JAPANESE : ZG_ENGLISH;
+				set.language = !strncmp(line + 9, "japanese", 8) ? ZG_JAPANESE : ZG_ENGLISH;
+			else if (!strncmp(line, "music=", 6))
+				set.music = atoi(line + 6);
+		}
 		fclose(f);
+		if (set.music < 0) set.music = 0;
+		if (set.music > 100) set.music = 100;
 	} else if ((f = fopen("system.ini", "w")) != NULL) {
-		fprintf(f, "# language=english or language=japanese\r\nlanguage=english\r\n");
+		fprintf(f, "# language=english or language=japanese\r\nlanguage=english\r\n"
+		        "# music volume, 0 to 100\r\nmusic=100\r\n");
 		fclose(f);
 	}
-	return language;
+	return set;
 }
 
-static void log_audio(const ZgGame *g)
+/* What the log says every ten seconds, for judging speed on the handheld.
+ * Pictures in which a scene was loaded are left out and reported on their own. */
+typedef struct {
+	int64_t since, cpu_since, mix_since;
+	long pictures, late;
+	double work_sum, work_max, send_sum;
+	int particles_most, particles_at_max;
+	unsigned underruns_since, dropped_since;
+} Perf;
+
+static void perf_reset(Perf *p, int64_t now)
 {
-	for (int i = 0; i < g->naudio; i++)
-		if (g->audio[i].kind != AUDIO_SFX)
-			fprintf(stderr, "audio (not played yet): %s %d\n",
-			        g->audio[i].kind == AUDIO_MUSIC ? "music" : "stop", g->audio[i].id);
+	PhlAudioStats a;
+	PHL_AudioStats(&a);
+	memset(p, 0, sizeof(*p));
+	p->since = now;
+	p->cpu_since = PHL_ProcessCpu();
+	p->mix_since = a.mix_cpu_ns;
+	p->underruns_since = a.underruns;
+	p->dropped_since = a.dropped;
+}
+
+static void perf_report(Perf *p, int scene, int64_t now)
+{
+	const double wall = (double)(now - p->since);
+	PhlAudioStats a;
+	PHL_AudioStats(&a);
+	int voices;
+	long clipped;
+	sound_stats(&voices, &clipped);
+	if (p->pictures)
+		fprintf(stderr, "perf: scene %d: %.1f pictures/s, %ld late; game+draw ms avg %.1f max %.1f, "
+		        "send ms avg %.1f; processor %.0f%%; particles most %d (%d in the slowest); "
+		        "sound: mixing %.1f%%, ran dry %u, dropped %u, effects at once %d, clipped %ld\n",
+		        scene, p->pictures * 1e9 / wall, p->late, p->work_sum / p->pictures, p->work_max,
+		        p->send_sum / p->pictures, (PHL_ProcessCpu() - p->cpu_since) * 100.0 / wall,
+		        p->particles_most, p->particles_at_max, (a.mix_cpu_ns - p->mix_since) * 100.0 / wall,
+		        a.underruns - p->underruns_since, a.dropped - p->dropped_since, voices, clipped);
+	perf_reset(p, now);
 }
 
 int main(int argc, char **argv)
@@ -80,14 +122,24 @@ int main(int argc, char **argv)
 	 * ../lang */
 	game.save_dir = ".";
 	game.lang_dir = getenv("COD_LANG_DIR") ? getenv("COD_LANG_DIR") : "../lang";
-	game.language = read_language();
-	fprintf(stderr, "settings: language %s\n", game.language == ZG_JAPANESE ? "japanese" : "english");
+	const Settings settings = read_settings();
+	game.language = settings.language;
+	fprintf(stderr, "settings: language %s, music %d%%\n",
+	        game.language == ZG_JAPANESE ? "japanese" : "english", settings.music);
+
+	int sound = sound_open() == 0;
+	if (sound) {
+		sound_set_music_level(settings.music);
+		if (PHL_AudioStart(sound_mix) != 0) sound = 0;
+	}
+	if (!sound) fprintf(stderr, "sound: none\n");
 
 	Surface screen = { SCREEN_W, SCREEN_H, PHL_Framebuffer() };
 	const int64_t period = 1000000000 / PICTURE_RATE;
-	int64_t next = PHL_Now(), report = next;
-	long pictures = 0, total = 0, late = 0;
-	double work_sum = 0, work_max = 0, present_sum = 0;
+	int64_t next = PHL_Now();
+	long total = 0;
+	Perf perf;
+	perf_reset(&perf, next);
 	unsigned blocked = 0;           /* keys held across a scene change */
 	int scene = game.scene.id;
 
@@ -96,6 +148,7 @@ int main(int argc, char **argv)
 		const int64_t slot_end = next + period;
 		const int64_t t0 = PHL_Now();
 		PHL_ScanInput();
+		int loaded = 0;
 
 		for (int s = 0; s < STEPS_PER_PICTURE && !game.quit; s++) {
 			/* a key held while the scene changed counts again only
@@ -103,9 +156,11 @@ int main(int argc, char **argv)
 			unsigned k = read_keys(game.scene.id);
 			blocked &= k;
 			zg_game_step(&game, k & ~blocked, s == STEPS_PER_PICTURE - 1 ? &screen : NULL);
-			log_audio(&game);
+			if (sound)
+				for (int i = 0; i < game.naudio; i++) sound_event(&game.audio[i]);
 			if (game.scene.id != scene) {
 				scene = game.scene.id;
+				loaded = 1;
 				blocked = read_keys(scene);
 			}
 		}
@@ -115,28 +170,30 @@ int main(int argc, char **argv)
 		PHL_Present();
 		const int64_t t2 = PHL_Now();
 
-		double work = (t1 - t0) / 1e6;
-		work_sum += work;
-		present_sum += (t2 - t1) / 1e6;
-		if (work > work_max) work_max = work;
-		if (t2 > slot_end) late++;
-		pictures++;
+		const double work = (t1 - t0) / 1e6;
+		const int particles = zg_particles_total(&game);
+		if (loaded) {
+			fprintf(stderr, "perf: the picture that loaded scene %d took %.0f ms\n", scene, work);
+		} else {
+			perf.work_sum += work;
+			perf.send_sum += (t2 - t1) / 1e6;
+			if (work > perf.work_max) { perf.work_max = work; perf.particles_at_max = particles; }
+			if (particles > perf.particles_most) perf.particles_most = particles;
+			if (t2 > slot_end) perf.late++;
+			perf.pictures++;
+		}
 		total++;
 		next = slot_end;
 		if (PHL_Now() - next > 2 * period) next = PHL_Now();   /* as HCL: drop a large backlog */
 
-		if (t2 - report >= 10000000000LL) {
-			fprintf(stderr, "perf: scene %d: %.1f pictures/s, %ld late; game+draw ms avg %.1f max %.1f, "
-			        "send ms avg %.1f\n", scene, pictures * 1e9 / (double)(t2 - report), late,
-			        work_sum / pictures, work_max, present_sum / pictures);
-			report = t2;
-			pictures = late = 0;
-			work_sum = work_max = present_sum = 0;
-		}
+		if (t2 - perf.since >= 10000000000LL) perf_report(&perf, scene, t2);
 		if (max_pictures && total >= max_pictures) break;
 	}
 
+	perf_report(&perf, scene, PHL_Now());  /* the last, shorter stretch */
 	fprintf(stderr, "leaving after %ld pictures%s\n", total, game.quit ? " (Quit chosen)" : "");
+	PHL_AudioStop();
+	sound_close();
 	zg_game_stop(&game);
 	PHL_Deinit();
 	data_close();

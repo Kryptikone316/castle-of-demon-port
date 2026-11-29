@@ -19,7 +19,7 @@ set(COMMON src/phl_time.c src/gfx.c src/data.c src/zg.c src/vm.c src/engine.c sr
 if(SF3500)
 	add_definitions(-D_SF3500)
 	set(PLATFORM src/sf3500/system.c src/sf3500/graphics.c src/sf3500/input.c
-	    src/sf3500/hwdisp.c src/sf3500/joykey.c)
+	    src/sf3500/audio.c src/sf3500/hwaudio.c src/sf3500/hwdisp.c src/sf3500/joykey.c)
 else()
 	set(PLATFORM src/host/platform.c)
 endif()
@@ -32,6 +32,6 @@ add_executable(ratelab src/ratelab.c ${COMMON} ${PLATFORM})
 target_include_directories(ratelab PRIVATE src)
 target_link_libraries(ratelab pthread dl m)
 
-add_executable(castleofdemon src/main.c ${COMMON} ${PLATFORM})
+add_executable(castleofdemon src/main.c src/sound.c ${COMMON} ${PLATFORM})
 target_include_directories(castleofdemon PRIVATE src)
 target_link_libraries(castleofdemon pthread dl m)

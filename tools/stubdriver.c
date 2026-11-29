@@ -1,4 +1,5 @@
-/* Stand-in for driver_sf3500.so, for QEMU only: counts frames, can save one (STUB_SAVE=n, STUB_OUT=file). */
+/* Stand-in for driver_sf3500.so, for QEMU only: counts frames, can save one (STUB_SAVE=n, STUB_OUT=file),
+ * and can keep the sound it is given (STUB_PCM=file, raw 48 kHz stereo). */
 #include <stdio.h>
 #include <stdlib.h>
 static long frames;
@@ -19,3 +20,14 @@ int video_driver_disp_frame(void *src, int w, int h, int pitch)
 	}
 	return 0;
 }
+static FILE *pcm;
+static long sound_frames;
+int sound_driver_init(void *name, int rate, int channels) { (void)name; fprintf(stderr, "stub: sound %d Hz, %d channels\n", rate, channels); return 0; }
+int sound_driver_playframe(const void *data, int count)
+{
+	if (!pcm && getenv("STUB_PCM")) pcm = fopen(getenv("STUB_PCM"), "ab");
+	if (pcm) fwrite(data, 4, (size_t)count, pcm);
+	sound_frames += count;
+	return 0;
+}
+int sound_driver_deinit(void) { fprintf(stderr, "stub: %ld sound frames\n", sound_frames); if (pcm) { fclose(pcm); pcm = NULL; } return 0; }

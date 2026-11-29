@@ -11,19 +11,21 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 
 | Works | Not yet |
 |---|---|
-| Reading the game straight from its original ZIP archive | Sound output |
+| Reading the game straight from its original ZIP archive | |
 | Startup logo, title screen, menu, Continue | |
 | Stage maps, the camera, the health display | Wave drawing; options menu |
 | The knight: walking, jumping, attacking, collision with walls, floors and objects | |
 | Signs (Japanese; English if a translation file is present), saving, pause | |
 | Enemies' script commands: moving, aiming, waking, going back to sleep | |
 | Particles: title stars, sword sparks, bursts, gas jets and the damage they do | |
+| Sound: the game's effects and music (on the handheld build; not yet heard on the device) | |
 
 Every script command the game uses is written. Enemies and particles have had stress tests
 and a look at test pictures; apart from the title stars (same look and density) they have not
 been compared with the original. It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
 port's own font, so its layout is close to, not identical to, the original's Windows fonts. The
-language is set in `system.ini` beside the game archive (`language=english` or `japanese`); an
+language is set in `system.ini` beside the game archive (`language=english` or `japanese`, and
+`music=` 0 to 100 for the music volume); an
 English translation is not part of this repository.
 
 Compared with the original running under Wine, pictures of the
@@ -35,6 +37,9 @@ is deliberately drawn half transparent (see below).
 The original's readme says Shift jumps and Z attacks; its scripts do the opposite (Z jumps,
 Shift attacks and chooses in menus), and the port follows the scripts. On the handheld, A jumps
 and B attacks.
+
+Sound is mixed to one channel and sent to both: the handheld's speakers play only the right
+one, so anything on the left alone would be lost (headphones also get one channel).
 
 The port draws 30 pictures a second and runs two of the game's 1/60 s steps in each, so the game
 keeps its original speed. Things the original shows only on every other frame are drawn half
@@ -57,7 +62,7 @@ Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder
 
 | Path | Contents |
 |---|---|
-| `src/` | engine (`engine.c`, `vm.c`, `collision.c`, `particle.c`, `trig.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`) |
+| `src/` | engine (`engine.c`, `vm.c`, `collision.c`, `particle.c`, `trig.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`), sound (`sound.c`) |
 | `src/PHL.h`, `src/sf3500/`, `src/host/` | platform layer, laid out like the Hydra Castle Labyrinth port |
 | `src/speedtest.c`, `src/ratelab.c` | device tests used to choose the picture rate |
 | `tools/` | test runners, picture comparison and research scripts |

@@ -432,6 +432,14 @@ int zg_particles_live(const ZgGame *g, int ev)
 	return is_particles(g, ev) && zg_geti(g, ev, P_LIVE) > 0;
 }
 
+int zg_particles_total(const ZgGame *g)
+{
+	int n = 0;
+	for (int ev = 0; ev < g->scene.ndraw && ev < ZG_MAX_DRAWS; ev++)
+		if (zg_particles_live(g, ev)) n += zg_geti(g, ev, P_LIVE);
+	return n;
+}
+
 /* A particle drawing event's turn in the frame. dst is NULL when this step's
  * picture is not shown. */
 void zg_particles_step(ZgGame *g, int ev, Surface *dst)

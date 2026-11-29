@@ -19,7 +19,9 @@ enum {
 	K_B4 = 128      /* C / button 4 */
 };
 
-typedef struct { int kind, id, loop; } AudioEvent;
+/* a sound request: id is the place in that scene's list of effects or music;
+ * for AUDIO_VOLUME, loop holds the new music volume (0..10000) */
+typedef struct { int kind, id, loop, scene; } AudioEvent;
 enum { ZG_ENGLISH, ZG_JAPANESE };
 #define ZG_TEXT_MAX 4096
 
@@ -32,7 +34,7 @@ typedef struct {
 	uint16_t colour, shade;
 	uint16_t text[ZG_TEXT_MAX];     /* the scene's messages, as Unicode */
 } ZgMessage;
-enum { AUDIO_MUSIC, AUDIO_SFX, AUDIO_STOP_MUSIC };
+enum { AUDIO_MUSIC, AUDIO_SFX, AUDIO_STOP_MUSIC, AUDIO_VOLUME };
 
 typedef struct {
 	ZgScene scene;
@@ -54,7 +56,7 @@ typedef struct {
 	uint32_t fx_rng;                /* for looks only: may differ with frame skipping */
 	struct ZgParticle *particles[ZG_MAX_DRAWS];     /* by drawing event */
 	/* sounds the scripts asked for since the platform last looked */
-	AudioEvent audio[32];
+	AudioEvent audio[64];
 	int naudio;
 	uint8_t seen_unknown[256];      /* opcodes already reported as missing */
 } ZgGame;
@@ -91,6 +93,7 @@ float zg_random_between(ZgGame *g, float lo, float hi);
 void  zg_draw_char(ZgGame *g, int obj, Surface *dst);
 
 /* particle.c */
+int  zg_particles_total(const ZgGame *g);       /* alive now, in all events */
 void zg_particles_start(ZgGame *g);
 void zg_particles_stop(ZgGame *g);
 int  zg_particles_spawn(ZgGame *g, int ev);

@@ -26,6 +26,8 @@ ZG-Editor are included.
 - `third_party/font8x8_basic.h`: the font8x8 basic table by Daniel Hepper, public domain.
 - `sf3500/hwdisp.c`, `hwdisp.h`, `joykey.c`, `joykey.h`, `tfenv.h`: display and gamepad glue,
   derived from TreeFrogUI's pico286 SF3000 patch.
+- `sf3500/hwaudio.c`, `hwaudio.h`: sound output glue following picoarch (by way of TreeFrogUI),
+  as used by this author's other SF3500 ports.
 
 ## Design
 The platform layer's layout, the controls and the frame pacing follow the SF3500 port of Hydra
