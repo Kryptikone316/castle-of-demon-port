@@ -50,4 +50,5 @@ and, for command names, files from nemoj's ZGE (`re/zge-ref/`).
 
 ## Licence
 
-Not decided yet. See `NOTICE.md` for credits and third-party code.
+The port's own code is under the MIT licence (`LICENSE`). Third-party code keeps its own terms;
+see `NOTICE.md`. The licence says nothing about the game, which stays nemoj's.

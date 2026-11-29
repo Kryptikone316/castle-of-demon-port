@@ -1,5 +1,8 @@
 # Credits and third-party material
 
+The MIT licence in `LICENSE` covers this port's own code. It does not cover the game or the
+third-party code listed below, which keep their own terms.
+
 ## The game
 悪魔の城 and its graphics, scripts, maps and music are by **nemoj**, who keeps the copyright. The
 game is freeware; its readme asks that the readme go with any copy. Its sound effects are from
