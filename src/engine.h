@@ -53,6 +53,7 @@ typedef struct {
 	const char *save_dir;           /* NULL: the current folder */
 	ZgMessage msg;
 	int quit;
+	long loads;                     /* scenes loaded, saves included */
 	long steps;                     /* 1/60 s since start */
 	uint32_t rng;
 	uint32_t fx_rng;                /* for looks only: may differ with frame skipping */

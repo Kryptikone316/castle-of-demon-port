@@ -328,10 +328,31 @@ void zg_msg_setting(ZgGame *g, int op, int a, int b, int c)
 	}
 }
 
+/* The msg_* settings are not part of a save, and a script sets them only the
+ * first time it ever runs. So after Continue in a fresh run of the program they
+ * are missing, which would type nothing and leave the game stopped for good:
+ * they are read back from the showing object's own script. */
+static void recover_settings(ZgGame *g, int obj)
+{
+	const int script = zg_geti(g, obj, R_SCRIPTID);
+	if (script > 0 && script < g->scene.total) {
+		const int32_t *line = g->obj[script] + 1;       /* after the state word */
+		for (int k = 0; k < ZG_SCRIPT_LINES; k++, line += 5) {
+			const int op = line[0];
+			if (op == 131 || op == 132 || op == 168 || op == 169 || op == 171)
+				zg_msg_setting(g, op, line[2], line[3], line[4]);
+		}
+	}
+	/* never without these two */
+	if (g->msg.per_frame <= 0) g->msg.per_frame = 1;
+	if (g->msg.size <= 0) g->msg.size = 24;
+}
+
 /* show_msg: message `id`, state kept in the script variable `state_var`. */
 void zg_msg_show(ZgGame *g, int obj, int id, int state_var)
 {
 	ZgMessage *m = &g->msg;
+	if (m->per_frame <= 0) recover_settings(g, obj);
 	int state = (int)zg_var_get(g, obj, state_var);
 	if (state == MSG_RESET || !m->open || m->id != id || m->obj != obj || m->text_scene != g->scene.id) {
 		load_text(g);

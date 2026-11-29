@@ -80,6 +80,9 @@ over.
   0 typing, 1 page wait, 2 pause, 3 end. Message codes used by this game: `%%` `%p` `%fl`
   `%fm` `%fs`.
 - `save_data` and `load_data` act after the frame.
+- Scripts set the `msg_*` settings only on their first run, and the port keeps them outside its
+  save. When they are missing (Continue in a fresh run of the program) they are read back from
+  the showing object's script; without this the message never types and the game stays stopped.
 
 ## Commands the enemies use
 - `add`, `mul`, `div`, `dec` store into their first operand (a fourth operand, set on one `dec`

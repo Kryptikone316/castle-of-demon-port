@@ -204,12 +204,13 @@ int main(int argc, char **argv)
 				menu.changed = 0;
 			}
 			if (frozen) continue;
+			const long loads = game.loads;
 			zg_game_step(&game, for_game, s == STEPS_PER_PICTURE - 1 ? &screen : NULL);
+			if (game.loads != loads) loaded = 1;    /* the same scene again, too */
 			if (sound)
 				for (int i = 0; i < game.naudio; i++) sound_event(&game.audio[i]);
 			if (game.scene.id != scene) {
 				scene = game.scene.id;
-				loaded = 1;
 				blocked = read_keys(scene);
 			}
 			if (s == 0) half = PHL_Now();
