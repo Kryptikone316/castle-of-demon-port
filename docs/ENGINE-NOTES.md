@@ -81,7 +81,7 @@ over.
   integer tables (x10000) and store the angle in 256ths. `16angle`/`64angle` give the direction
   from this object's centre to the target's (next positions); aimed at itself, an object gets the
   direction from its next position back to its current one. A zero distance is direction 0.
-  `tools/maketrig.py` generates `src/trig.h`; given a `zg.exe`, it first checks the movement
+  `tools/maketrig.py` generates `src/trig_tables.h`; given a `zg.exe`, it first checks the movement
   tables against the engine's. The port calls no `atan2` while playing.
 - `act_sleep` wakes sleeping characters of an id range; modes 1-4 place each at this object
   (top left or centre, with or without its movement). A count of 0 means no limit.
@@ -92,6 +92,27 @@ over.
 - `get_mapcid` / `let_mapcid` read and change the map's tiles while playing.
 - `flash` fills the screen during the update pass, which the drawing pass then covers.
 - `div` by zero is skipped in the port (the original does not check).
+
+## Particles (see `src/particle.c`)
+A particle drawing event (kind 15, handled at 0x415800 by its kind alone, never by an action)
+keeps its settings in its record; offsets are listed at the top of `particle.c`.
+- While ACTIVE it makes new particles every (frame skip + 1) frames; `particle`/`particlev`
+  set position, count (and direction) and make them at once. "Once" events go to sleep after
+  making them. Sleeping events keep moving and drawing what is alive.
+- A particle's counter starts at 1 and counts frames; past the lifetime it becomes
+  -1 - history and counts back up to 0, when the slot is free. Colour fades linearly with it.
+- Positions are relative to the sync event: with the map flag, minus its position (scrolling),
+  otherwise the sync character's centre.
+- Movement used: 3 gravity with map collision, 4 vector (turn and speed change), 5 natural
+  (gravity plus random gusts while slow), 6 natural with map collision, 10 gather.
+  Map collision judges sides like `map_hit_act`, with a point 2 pixels wide.
+- Drawing used: 4 paper (five dots in a short random walk), 9 grain (alternates + and dot;
+  the port draws the arms half transparent), 10 dust (three scattered dots), 14 line from the
+  last position, 15 2x2 shard, 16 character, 18 character animated once over the lifetime.
+- `hit_particle_ref`: counts particles within reach of the caller's box; removes them or
+  reflects them with a speed factor.
+- Not written, because this game does not use them: other movement and drawing styles,
+  history, ring-shaped starting areas, aiming at creation.
 
 ## Drawing methods used by the characters
 0 normal, 8 wave, 12 random line offset, 14 every other frame, 22 number, 40 none.

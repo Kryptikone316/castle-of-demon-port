@@ -101,6 +101,7 @@ int zg_load(ZgGame *g, int slot)
 			/* cells point into this scene's own copy of the map file */
 			ok = get_packed(f, (uint8_t *)g->scene.map[i]->cells, map_bytes(g->scene.map[i]));
 		}
+		zg_particles_start(g);          /* particles are not saved */
 		g->msg.open = 0;
 		g->music = music;
 		if (music >= 0) zg_audio(g, AUDIO_MUSIC, music, 1);

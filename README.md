@@ -12,15 +12,16 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Works | Not yet |
 |---|---|
 | Reading the game straight from its original ZIP archive | Sound output |
-| Startup logo, title screen, menu, Continue | Particles (title stars, effects) |
+| Startup logo, title screen, menu, Continue | |
 | Stage maps, the camera, the health display | Wave drawing; options menu |
 | The knight: walking, jumping, attacking, collision with walls, floors and objects | |
 | Signs (Japanese; English if a translation file is present), saving, pause | |
 | Enemies' script commands: moving, aiming, waking, going back to sleep | |
+| Particles: title stars, sword sparks, bursts, gas jets and the damage they do | |
 
-Apart from the two particle commands, every script command the game uses is written. Enemy
-behaviour has had stress tests and a look at test pictures; it has not been compared with the
-original. It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
+Every script command the game uses is written. Enemies and particles have had stress tests
+and a look at test pictures; apart from the title stars (same look and density) they have not
+been compared with the original. It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
 port's own font, so its layout is close to, not identical to, the original's Windows fonts. The
 language is set in `system.ini` beside the game archive (`language=english` or `japanese`); an
 English translation is not part of this repository.
@@ -28,8 +29,8 @@ English translation is not part of this repository.
 Compared with the original running under Wine, pictures of the
 steady logo, the opening of stage 1, walking, attacking and jumping are pixel-identical (all
 reproduced from scripted key presses, on the PC build and on the MIPS build under QEMU). On the
-title screen the differences are the missing stars and the menu cursor, which is deliberately
-drawn half transparent (see below).
+title screen the differences are the stars, which fall at random, and the menu cursor, which
+is deliberately drawn half transparent (see below).
 
 The original's readme says Shift jumps and Z attacks; its scripts do the opposite (Z jumps,
 Shift attacks and chooses in menus), and the port follows the scripts. On the handheld, A jumps
@@ -56,7 +57,7 @@ Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder
 
 | Path | Contents |
 |---|---|
-| `src/` | engine (`engine.c`, `vm.c`, `collision.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`) |
+| `src/` | engine (`engine.c`, `vm.c`, `collision.c`, `particle.c`, `trig.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`) |
 | `src/PHL.h`, `src/sf3500/`, `src/host/` | platform layer, laid out like the Hydra Castle Labyrinth port |
 | `src/speedtest.c`, `src/ratelab.c` | device tests used to choose the picture rate |
 | `tools/` | test runners, picture comparison and research scripts |

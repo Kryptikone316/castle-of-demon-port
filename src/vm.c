@@ -97,31 +97,9 @@ void zg_var_set(ZgGame *g, int obj, int var, float v)
 
 static int event_ok(const ZgGame *g, int id) { return id >= 0 && id < g->scene.total; }
 
-/* the original's random numbers (Microsoft's rand), spread over lo..hi */
-static float random_between(ZgGame *g, float lo, float hi)
-{
-	g->rng = g->rng * 214013u + 2531011u;
-	int r = (int)((g->rng >> 16) & 0x7fff);
-	return lo + (float)r * (1.0f / 32767.0f) * (hi - lo);
-}
-
 /* centre of an event, from where it will be */
 static float centre_x(const ZgGame *g, int e) { return (float)zg_geti(g, e, R_CENTX) + zg_getf(g, e, R_XNPOS); }
 static float centre_y(const ZgGame *g, int e) { return (float)zg_geti(g, e, R_CENTY) + zg_getf(g, e, R_YNPOS); }
-
-/* which of `dirs` directions (0 up, clockwise) the way dx,dy points: the same
- * answer as the original's atan2, found by comparing with the dividing lines */
-static int direction(int dx, int dy, int dirs)
-{
-	if (!dx && !dy) return 0;
-	const float (*edge)[2] = dirs == 64 ? zg_edge64 : zg_edge16;
-	const float right = (float)dx, up = (float)-dy;
-	for (int k = 0; k < dirs; k++) {
-		const float *from = edge[(k + dirs - 1) % dirs], *to = edge[k];
-		if (right * from[1] - up * from[0] > 0.0f && right * to[1] - up * to[0] < 0.0f) return k;
-	}
-	return 0;
-}
 
 /* act_sleep: wake up to `most` (0: all) sleeping characters of first..last,
  * placed by `how` at or around this one, as when something is thrown */
@@ -331,10 +309,10 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		break;
 	}
 	case 18:        /* let_rand: a = something from b to c */
-		SET(a, random_between(g, NUMBER(b), NUMBER(c)));
+		SET(a, zg_random_between(g, NUMBER(b), NUMBER(c)));
 		break;
 	case 47:        /* add_rand */
-		SET(a, GET(a) + random_between(g, NUMBER(b), NUMBER(c)));
+		SET(a, GET(a) + zg_random_between(g, NUMBER(b), NUMBER(c)));
 		break;
 	case 193: {     /* mod: a = b % (var c or d), in whole numbers */
 		const int value = (int)GET(b), by = (int)VALUE(c, d);
@@ -431,8 +409,16 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		zg_seti(g, self, R_RETVAL, zg_geti(g, p, R_STATE) == ZG_ACTIVE);
 		break;
 	}
-	case 188:       /* hit_particle_ref: there are no particles yet */
-		zg_seti(g, self, R_RETVAL, 0);
+	case 118:       /* particle: event a makes b particles at variables c, d */
+		zg_particles_emit(g, self, a, b, GET(c), GET(d), NULL);
+		break;
+	case 119: {     /* particlev: at variables c and c+1, heading variable d */
+		const int dir = (int)GET(d);
+		zg_particles_emit(g, self, a, b, GET(c), GET(c + 1), &dir);
+		break;
+	}
+	case 188:       /* hit_particle_ref: event a, reach b, bounce c %, d: remove */
+		zg_particles_hit(g, self, a, b, c, d);
 		break;
 	case 20: {      /* call_script a (or var b), then carry on here */
 		int pc = zg_geti(g, self, R_PC);
@@ -458,8 +444,7 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		const int dirs = op == 59 ? 64 : 16;
 		const int dir = INDEX(b, a) & (dirs - 1);
 		const float speed = VALUE(d, c);
-		const int x = op == 59 ? zg_move64_x[dir] : zg_move16_x[dir];
-		const int y = op == 59 ? zg_move64_y[dir] : zg_move16_y[dir];
+		const int x = zg_dir_x(dirs, dir), y = zg_dir_y(dirs, dir);
 		zg_setf(g, self, R_XADD, (float)((double)x * speed * 0.0001));
 		zg_setf(g, self, R_YADD, (float)((double)y * speed * 0.0001));
 		zg_seti(g, self, R_MANGLE, dir * (op == 59 ? 4 : 16));   /* of 256 */
@@ -477,7 +462,7 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 			dx = centre_x(g, target) - centre_x(g, self);
 			dy = centre_y(g, target) - centre_y(g, self);
 		}
-		SET(c, (float)direction((int)dx, (int)dy, op == 61 ? 64 : 16));
+		SET(c, (float)zg_direction((int)dx, (int)dy, op == 61 ? 64 : 16));
 		break;
 	}
 	case 71: {      /* distance: a = between the centres of this and event b (or var c) */

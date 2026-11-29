@@ -51,6 +51,8 @@ typedef struct {
 	int quit;
 	long steps;                     /* 1/60 s since start */
 	uint32_t rng;
+	uint32_t fx_rng;                /* for looks only: may differ with frame skipping */
+	struct ZgParticle *particles[ZG_MAX_DRAWS];     /* by drawing event */
 	/* sounds the scripts asked for since the platform last looked */
 	AudioEvent audio[32];
 	int naudio;
@@ -83,6 +85,19 @@ int   zg_animate(ZgGame *g, int obj);
 void  zg_move_by_add(ZgGame *g, int obj);
 /* frame number, then source rectangle, of animation frame `frame` */
 void  zg_show_frame(ZgGame *g, int obj, int frame);
+
+/* a number from lo to hi, from the original's random numbers */
+float zg_random_between(ZgGame *g, float lo, float hi);
+void  zg_draw_char(ZgGame *g, int obj, Surface *dst);
+
+/* particle.c */
+void zg_particles_start(ZgGame *g);
+void zg_particles_stop(ZgGame *g);
+int  zg_particles_spawn(ZgGame *g, int ev);
+void zg_particles_emit(ZgGame *g, int self, int ev, int count, float x, float y, const int *dir);
+int  zg_particles_live(const ZgGame *g, int ev);
+void zg_particles_step(ZgGame *g, int ev, Surface *dst);
+void zg_particles_hit(ZgGame *g, int self, int ev, int reach, int rate, int erase);
 
 /* collision.c: the commands that test against objects and maps */
 void  zg_hit_rects(ZgGame *g, int self, int first, int last);

@@ -13,6 +13,7 @@
 #define ZG_RECORD 1032
 #define ZG_MAX_IMAGES 32
 #define ZG_MAX_MAPS 4
+#define ZG_MAX_DRAWS 256        /* drawing events a scene may have */
 
 /* byte offsets in a record (all 32-bit little-endian) */
 enum {

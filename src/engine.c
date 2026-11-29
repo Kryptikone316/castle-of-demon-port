@@ -34,6 +34,7 @@ static int load_scene(ZgGame *g, int id)
 	}
 	g->scene = next;
 	g->obj = obj;
+	zg_particles_start(g);
 	fprintf(stderr, "engine: scene %d (%d events) at step %ld\n", id, next.total, g->steps);
 	return 0;
 }
@@ -50,9 +51,18 @@ int zg_change_scene(ZgGame *g, int scene_id) { return load_scene(g, scene_id); }
 
 void zg_game_stop(ZgGame *g)
 {
+	zg_particles_stop(g);
 	free(g->obj);
 	zg_scene_free(&g->scene);
 	memset(g, 0, sizeof(*g));
+}
+
+float zg_random_between(ZgGame *g, float lo, float hi)
+{
+	/* Microsoft's rand, 0..32767, as the original uses it */
+	g->rng = g->rng * 214013u + 2531011u;
+	const int r = (int)((g->rng >> 16) & 0x7fff);
+	return lo + (float)r * (1.0f / 32767.0f) * (hi - lo);
 }
 
 /* ------------------------------------------------------------- objects */
@@ -179,8 +189,8 @@ static void act(ZgGame *g, int obj)
 
 static int rnd(ZgGame *g, int n)
 {
-	g->rng = g->rng * 1103515245u + 12345u;
-	return (int)((g->rng >> 8) % (uint32_t)n);
+	g->fx_rng = g->fx_rng * 1103515245u + 12345u;
+	return (int)((g->fx_rng >> 8) % (uint32_t)n);
 }
 
 /* Half-transparent copy. The original draws such pictures on every other frame
@@ -201,7 +211,7 @@ static void blit_half(Surface *dst, int dx, int dy, const Surface *src, int sx, 
 	}
 }
 
-static void draw_char(ZgGame *g, int obj, Surface *dst)
+void zg_draw_char(ZgGame *g, int obj, Surface *dst)
 {
 	int fn = zg_geti(g, obj, R_DRAWFN), bmp = zg_geti(g, obj, R_BMPID);
 	if (fn == ZG_DRAW_NONE || bmp < 0 || bmp >= g->scene.nimages) return;
@@ -311,7 +321,7 @@ static void draw_layer(ZgGame *g, int ev, Picture *p)
 		zg_setf(g, c, R_YDWPOS, y);
 		if (!p->dst || zg_geti(g, c, R_DRAWFN) == ZG_DRAW_NONE || as_backdrop(g, c, p)) continue;
 		settle(p);
-		draw_char(g, c, p->dst);
+		zg_draw_char(g, c, p->dst);
 	}
 }
 
@@ -353,7 +363,15 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 		if (zg_geti(g, e, R_STATE) < ZG_SLEEP) continue;
 		g->current = e;
 		const int kind = zg_geti(g, e, R_KIND);
-		if (kind != ZG_KIND_CHARDRAW && kind != ZG_KIND_MAPDRAW) continue;  /* particles: not yet */
+		if (kind == ZG_KIND_PARTICLEDRAW) {
+			/* handled by its kind alone (asleep ones too): running an
+			 * action would overwrite its settings */
+			if (picture.dst && (zg_geti(g, e, R_STATE) == ZG_ACTIVE || zg_particles_live(g, e)))
+				settle(&picture);
+			zg_particles_step(g, e, picture.dst);
+			continue;
+		}
+		if (kind != ZG_KIND_CHARDRAW && kind != ZG_KIND_MAPDRAW) continue;
 		act(g, e);
 		if (zg_geti(g, e, R_STATE) != ZG_ACTIVE) continue;
 		if (kind == ZG_KIND_CHARDRAW) draw_layer(g, e, &picture);
