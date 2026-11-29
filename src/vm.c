@@ -70,6 +70,7 @@ float zg_var_get(ZgGame *g, int obj, int var)
 	case 51: return (float)zg_geti(g, obj, R_CENTX) + zg_getf(g, obj, R_XDWPOS);
 	case 52: return (float)zg_geti(g, obj, R_CENTY) + zg_getf(g, obj, R_YDWPOS);
 	case 55: return (float)(zg_geti(g, obj, R_PARENT) + g->current); /* cParID */
+	case 92: return (float)g->fade;                                 /* sScrOut */
 	case 94: return (float)g->scene.id;                             /* sScene */
 	}
 	unsigned bit = key_bit(var);
@@ -86,6 +87,9 @@ void zg_var_set(ZgGame *g, int obj, int var, float v)
 	if (var >= 300 && var < 332) { zg_seti(g, obj, R_L + (var - 300) * 4, n); return; }
 	if (var >= 400 && var < 412) { zg_setf(g, obj, R_F + (var - 400) * 4, v); return; }
 	if (var >= 500 && var < 600) { g->global[var - 500] = n; return; }
+	if (var == 92) { g->fade = n; return; }
+	/* 95, sFrmSkp, lets the original skip pictures on a slow PC: the port
+	 * always runs at its own rate */
 	if (var >= 47 && var <= 50) { zg_seti(g, obj, (var & 1) ? R_CENTX : R_CENTY, n); return; }
 	if (var >= 1 && var <= 68 && fields[var].off) {
 		if (fields[var].flt) zg_setf(g, obj, fields[var].off, v);

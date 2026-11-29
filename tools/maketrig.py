@@ -23,4 +23,5 @@ for n in (16,64,256):
     out.append(f'static const short zg_move{n}_y[{n}] = {{'+','.join(map(str,y))+'};')
     # edges between neighbouring directions, half a step either side: (right, up) unit vectors
     out.append(f'static const float zg_edge{n}[{n}][2] = {{'+','.join('{%.9ff,%.9ff}'%(math.sin(2*math.pi*(k+0.5)/n),math.cos(2*math.pi*(k+0.5)/n)) for k in range(n))+'};')
+out.append('static const double zg_cos360_table[360] = {'+','.join(repr(math.cos(2*math.pi*(k*(1/360)))) for k in range(360))+'};')
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','src','trig_tables.h'),'w').write('\n'.join(out)+'\n')

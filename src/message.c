@@ -263,6 +263,43 @@ static int type_some(ZgGame *g, int obj, int count)
 	return MSG_TYPING;
 }
 
+/* ------------------------------------------- text for the port's menus */
+
+static int next_utf8(const char **s)
+{
+	const uint8_t *p = (const uint8_t *)*s;
+	int c = *p++, extra = c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
+	if (extra == 2) c &= 15;
+	if (extra == 1) c &= 31;
+	while (extra-- && *p) c = (c << 6) | (*p++ & 63);
+	*s = (const char *)p;
+	return c;
+}
+
+int zg_text_width(int pixels, const char *text)
+{
+	ZgMessage none;
+	const int size = size_index(&none, pixels);
+	int w = 0;
+	while (*text) {
+		const MsgGlyph *gl = glyph(size, next_utf8(&text));
+		if (gl) w += gl->advance;
+	}
+	return w;
+}
+
+void zg_text(Surface *dst, int x, int y, int pixels, uint16_t colour, const char *text)
+{
+	ZgMessage none;
+	const int size = size_index(&none, pixels);
+	while (*text) {
+		const MsgGlyph *gl = glyph(size, next_utf8(&text));
+		if (!gl) continue;
+		draw_glyph(dst, x, y, gl, colour);
+		x += gl->advance;
+	}
+}
+
 /* ------------------------------------------------------------ commands */
 
 void zg_msg_setting(ZgGame *g, int op, int a, int b, int c)

@@ -17,6 +17,14 @@ original. Addresses are virtual addresses in that `zg.exe`.
   Tile n is at (n%16*32, n/16*32) of the tile image; 0 is empty; colours with R, G and B all
   below 16 are transparent (checked: stage 1's opening matches the original apart from sprites).
 
+## Events taken from another file (zg.exe 0x40bfc0)
+An event of kind 5 holds a first event id (at byte 4), a count (byte 8) and a path to another
+scene's `.evd` (bytes 0x384-0x403, space padded). When the scene loads, `count` records from
+`first` in that file are copied over this event and those following it, whatever its state.
+The user stage and stage 2 take their drawing events, scripts and animations from stage 1;
+without this they draw nothing. (Stage 1 ends at the ending scene; nothing placed in these
+stages leads to stage 2.)
+
 ## Records
 The engine's running object is the record itself. First word: state (400 active, 300 asleep,
 100 dead, 200 data event). Field offsets are listed in `src/zg.h`; the event kind is at 0x404
@@ -103,6 +111,16 @@ over.
 - `set_aud_vol` (155): volume 0..10000 (var d, or c); for MP3 it sets the music playing now,
   whichever a names. The pause menu uses 7000 and 10000. The port starts new music at full.
 - The port checks its mixer against ffmpeg: music matches at 0.98 or better.
+
+## Screen fade and wave
+- Variable 92, `sScrOut`: after the frame is drawn, -31..31 fades the whole screen (0x42ebd0):
+  per colour, in five bits, the level is added and stops at 31 (white) or taken away and stops
+  at 0 (black). It carries over a scene change: the ending fades in from the level the "Clear!!"
+  script left. Variable 95, `sFrmSkp`, allows skipping pictures and is ignored by the port.
+- Draw method 8 (0x42dea0): each source line is shifted sideways by
+  trunc(cos(phase + line / dWaveSz degrees) x dWaveWt); with dWaveMd non-zero every other line
+  is mirrored (this version has no vertical wave). phase (float, record 0x34) grows by
+  dWaveSp x seconds per frame and wraps at 360; the sign is kept at record 0x30.
 
 ## Particles (see `src/particle.c`)
 A particle drawing event (kind 15, handled at 0x415800 by its kind alone, never by an action)

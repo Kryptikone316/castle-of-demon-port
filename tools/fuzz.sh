@@ -9,6 +9,7 @@ cat > build-host/fuzz.c <<'C'
 #include "data.h"
 #include "engine.h"
 #include "sound.h"
+#include "menu.h"
 int main(int argc, char **argv)
 {
 	static ZgGame g; static uint16_t px[640 * 480]; Surface s = { 640, 480, px };
@@ -19,14 +20,18 @@ int main(int argc, char **argv)
 	srand((unsigned)atoi(argv[3])); long steps = atol(argv[4]); unsigned keys = 0;
 	for (long i = 0; i < steps && !g.quit; i++) {
 		if (rand() % 12 == 0) keys = (unsigned)rand() & (K_UP | K_RIGHT | K_DOWN | K_LEFT | K_B1 | K_B2 | (rand() % 20 ? 0 : K_B3));
-		zg_game_step(&g, keys, (i & 1) ? &s : NULL);
+		static PortMenu menu; unsigned for_game;
+		if (!i) menu_init(&menu, 100);
+		if (!menu_step(&menu, &g, keys, &for_game)) zg_game_step(&g, for_game, (i & 1) ? &s : NULL);
+		else g.naudio = 0;
+		if (i & 1) menu_draw(&menu, &g, &s);
 		for (int k = 0; k < g.naudio; k++) sound_event(&g.audio[k]);
 		sound_mix(mixed, 800);
 	}
 	sound_close(); zg_game_stop(&g); data_close(); return 0;
 }
 C
-gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/sound.c src/particle.c src/trig.c src/zg.c src/gfx.c src/data.c -lm -lpthread || exit 1
+gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/sound.c src/menu.c src/particle.c src/trig.c src/zg.c src/gfx.c src/data.c -lm -lpthread || exit 1
 SAVES=$(mktemp -d "$PWD/build-host/fuzz-saves.XXXXXX")
 for scene in 5 6 4 2 3 1; do for seed in $(seq 1 ${2:-3}); do
   if build-host/fuzz "$ZIP" $scene $seed ${1:-6000} "$SAVES" > build-host/fuzz-$scene-$seed.log 2>&1; then echo "scene $scene seed $seed ok"

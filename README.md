@@ -9,30 +9,31 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 
 ## State
 
-| Works | Not yet |
+| Works | Not yet confirmed |
 |---|---|
-| Reading the game straight from its original ZIP archive | |
-| Startup logo, title screen, menu, Continue | |
-| Stage maps, the camera, the health display | Wave drawing; options menu |
+| Reading the game straight from its original ZIP archive | Playing stage 1 through to its end |
+| Startup logo, title screen, menu, Continue, User Stage, the ending | The latest changes on the handheld |
+| Stage maps, the camera, the health display | |
 | The knight: walking, jumping, attacking, collision with walls, floors and objects | |
 | Signs (Japanese; English if a translation file is present), saving, pause | |
-| Enemies' script commands: moving, aiming, waking, going back to sleep | |
-| Particles: title stars, sword sparks, bursts, gas jets and the damage they do | |
-| Sound: the game's effects and music (on the handheld build; not yet heard on the device) | |
+| Enemies, particles, the wave effect, screen fades | |
+| Sound: the game's effects and music (handheld build) | |
+| An Options entry (language, music volume) on the title and pause menus | |
 
-Every script command the game uses is written. Enemies and particles have had stress tests
-and a look at test pictures; apart from the title stars (same look and density) they have not
-been compared with the original. It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
-port's own font, so its layout is close to, not identical to, the original's Windows fonts. The
-language is set in `system.ini` beside the game archive (`language=english` or `japanese`, and
-`music=` 0 to 100 for the music volume); an
-English translation is not part of this repository.
+Every script command and variable the game uses is handled, except one that only tells the
+Windows engine to skip pictures on a slow PC. Enemies and most particles have had stress tests
+and a look at test pictures but have not been compared with the original. Saves use the port's
+own format. Sign and Options text is drawn with the port's own font, so its layout is close to,
+not identical to, the original's Windows fonts. Settings are kept in `system.ini` beside the
+game archive (`language=english` or `japanese`, `music=` 0 to 100); an English translation of
+the game's text is not part of this repository.
 
-Compared with the original running under Wine, pictures of the
-steady logo, the opening of stage 1, walking, attacking and jumping are pixel-identical (all
-reproduced from scripted key presses, on the PC build and on the MIPS build under QEMU). On the
-title screen the differences are the stars, which fall at random, and the menu cursor, which
-is deliberately drawn half transparent (see below).
+Compared with the original running under Wine, these are pixel-identical, from scripted key
+presses, on the PC build and on the MIPS build under QEMU: the steady logo; stage 1's opening,
+walking, attacking and jumping; the start of the User Stage; and the ending screen. Waving
+lettering was checked on its own: each of three of the original's frames is reproduced exactly
+by one setting of the wave. On the title screen the differences are the stars, which fall at
+random, the menu cursor (deliberately half transparent, see below) and the added Options line.
 
 The original's readme says Shift jumps and Z attacks; its scripts do the opposite (Z jumps,
 Shift attacks and chooses in menus), and the port follows the scripts. On the handheld, A jumps
@@ -62,7 +63,7 @@ Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder
 
 | Path | Contents |
 |---|---|
-| `src/` | engine (`engine.c`, `vm.c`, `collision.c`, `particle.c`, `trig.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`), sound (`sound.c`) |
+| `src/` | engine (`engine.c`, `vm.c`, `collision.c`, `particle.c`, `trig.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`), sound (`sound.c`), the port's menu (`menu.c`) |
 | `src/PHL.h`, `src/sf3500/`, `src/host/` | platform layer, laid out like the Hydra Castle Labyrinth port |
 | `src/speedtest.c`, `src/ratelab.c` | device tests used to choose the picture rate |
 | `tools/` | test runners, picture comparison and research scripts |

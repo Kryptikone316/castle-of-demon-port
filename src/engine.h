@@ -46,6 +46,8 @@ typedef struct {
 	int next_scene;                 /* 0: none pending */
 	int save_slot, load_slot;       /* slot + 1, done after the frame; 0: none */
 	int music;                      /* music playing, -1: none (kept in saves) */
+	int fade;                       /* sScrOut: -31 black .. 31 white over the
+	                                 * finished picture; carries across scenes */
 	int language;                   /* ZG_ENGLISH or ZG_JAPANESE */
 	const char *lang_dir;           /* where the port's translations are */
 	const char *save_dir;           /* NULL: the current folder */
@@ -71,10 +73,14 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst);
 /* save.c */
 int  zg_save(ZgGame *g, int slot);
 int  zg_load(ZgGame *g, int slot);
+void zg_save_wait(void);                /* until a save is on the card */
 int  zg_change_scene(ZgGame *g, int scene_id);
 void zg_audio(ZgGame *g, int kind, int id, int loop);
 
 /* message.c */
+/* UTF-8 in the baked font (sizes 10, 16 and 30), for the port's own menus */
+int  zg_text_width(int pixels, const char *text);
+void zg_text(Surface *dst, int x, int y, int pixels, uint16_t colour, const char *text);
 void zg_msg_setting(ZgGame *g, int op, int a, int b, int c);
 void zg_msg_show(ZgGame *g, int obj, int id, int state_var);
 

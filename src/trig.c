@@ -14,6 +14,8 @@ int zg_dir_y(int dirs, int a)
 	return dirs == 256 ? zg_move256_y[a & 255] : dirs == 64 ? zg_move64_y[a & 63] : zg_move16_y[a & 15];
 }
 
+double zg_cos_degrees(int degrees) { return zg_cos360_table[degrees % 360]; }
+
 /* the same answer as the original's atan2, rounded to the nearest direction */
 int zg_direction(int dx, int dy, int dirs)
 {

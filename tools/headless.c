@@ -2,12 +2,15 @@
  * keys:  "from-to:name+name,..."  names up right down left b1 (Shift: attack, decide) b2 (Z: jump) b3 (X: pause)
  * shots: "step,step,..."          pictures saved as outdir/stepNNNNN.ppm
  * Prints scene changes, sound requests and, with watch="id:var,...", values.
- * COD_WAV=file writes the sound the game would make. */
+ * COD_WAV=file writes the sound the game would make.
+ * COD_MENU=1 adds the port's Options entry (off, so pictures can be compared
+ * with the original's). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "data.h"
 #include "engine.h"
+#include "menu.h"
 #include "sound.h"
 
 static const struct { const char *name; unsigned bit; } names[] = {
@@ -56,7 +59,20 @@ int main(int argc, char **argv)
 	int last_scene = 1;
 	for (long s = 1; s <= steps && !g.quit; s++) {
 		int want = listed(argv[4], s);
-		zg_game_step(&g, keys_at(argv[3], s), want ? &screen : NULL);
+		static PortMenu menu;
+		unsigned held = keys_at(argv[3], s), for_game = held;
+		int frozen = 0;
+		if (getenv("COD_MENU")) {
+			if (s == 1) menu_init(&menu, 100);
+			frozen = menu_step(&menu, &g, held, &for_game);
+			if (menu.open != 0 && menu.changed) {
+				printf("step %ld: options: language %d music %d\n", s, g.language, menu.music);
+				menu.changed = 0;
+			}
+		}
+		if (!frozen) zg_game_step(&g, for_game, want ? &screen : NULL);
+		else g.naudio = 0;
+		if (getenv("COD_MENU") && want) menu_draw(&menu, &g, &screen);
 		if (wav) {              /* one step is 800 samples at 48000 a second */
 			int16_t block[800 * 2];
 			for (int i = 0; i < g.naudio; i++) sound_event(&g.audio[i]);
@@ -93,6 +109,7 @@ int main(int argc, char **argv)
 		fseek(wav, 40, SEEK_SET); fwrite(&sizes[1], 4, 1, wav);
 		fclose(wav);
 	}
+	zg_save_wait();
 	printf("ended after %ld steps in scene %d%s\n", g.steps, g.scene.id, g.quit ? " (game asked to quit)" : "");
 	return 0;
 }

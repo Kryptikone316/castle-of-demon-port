@@ -1,6 +1,5 @@
 /* Datafrog SF3500: pad state from the shared joy_key word. */
 #include "../PHL.h"
-#include "hwdisp.h"
 #include "joykey.h"
 
 #include <stdio.h>
@@ -21,10 +20,11 @@ void PHL_ScanInput(void)
 {
 	unsigned int k = joykey_read();
 	if ((k & (1u << JK_SELECT)) && (k & (1u << JK_START))) {
-		/* quit at once, as the HCL port does */
+		/* leave by the normal way, so the sound is shut down and the log
+		 * gets its last figures */
 		fprintf(stderr, "quit: SELECT+START\n");
-		hwdisp_deinit();
-		exit(0);
+		PHL_GameQuit();
+		return;
 	}
 	update(&btnUp, (k >> JK_UP) & 1);       update(&btnDown, (k >> JK_DOWN) & 1);
 	update(&btnLeft, (k >> JK_LEFT) & 1);   update(&btnRight, (k >> JK_RIGHT) & 1);

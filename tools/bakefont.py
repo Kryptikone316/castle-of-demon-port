@@ -5,6 +5,8 @@ here=os.path.dirname(os.path.abspath(__file__)); root=os.path.join(here,'..')
 FONT=os.environ.get('COD_FONT','/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'); INDEX=os.environ.get('COD_FONT_INDEX','0')
 # the handheld's button names used in the Japanese welcome message, and arrows
 EXTRA='ABXYのボタンでジャンプ攻撃ポーズSTARTセーブ←→↑↓！？。、'
+# the port's options menu
+EXTRA+='オプション言語音楽戻る日本変更決定'
 chars=set(range(32,127))|{ord(c) for c in EXTRA}
 cp932={}
 for f in glob.glob(os.path.join(sys.argv[1],'*','msg.txt')):

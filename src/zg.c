@@ -24,7 +24,48 @@ uint8_t *zg_evd_decode(const uint8_t *in, long len, long *outlen)
 }
 
 /* scene.scn: 32-bit count, then entries of 136 bytes: scene, kind, path[128]. */
+enum { IMPORT_PATH = 0x384 };  /* in a kind 5 record: the other file */
 enum { RES_IMAGE = 100, RES_MAP = 500, RES_EVENTS = 600, RES_TEXT = 700 };
+
+/* An event of kind 5 stands for events kept in another scene's file: from event
+ * id `first` there, `count` records replace this one and those after it (zg.exe
+ * 0x40bfc0, whatever the event's state). Stage 2 and the user stage take their
+ * drawing events, scripts and animations from stage 1 this way: without it they
+ * show nothing. 0 on success. */
+static int import_events(ZgScene *s)
+{
+	uint8_t *src = NULL;
+	long src_len = 0;
+	char loaded[129] = "";
+	int ok = 1;
+	for (int i = 0; ok && i < s->total; i++) {
+		uint8_t *r = zg_record(s, i);
+		if (zg_int(r, R_KIND) != ZG_KIND_IMPORT) continue;
+		const int first = zg_int(r, 4), count = zg_int(r, 8);
+		char path[129];
+		memcpy(path, r + IMPORT_PATH, R_KIND - IMPORT_PATH);   /* 128 bytes */
+		path[R_KIND - IMPORT_PATH] = 0;
+		for (size_t n = strlen(path); n && path[n - 1] == ' '; n--) path[n - 1] = 0;
+		if (strcmp(path, loaded)) {
+			long len;
+			uint8_t *packed = data_load(path, &len);
+			free(src);
+			src = packed ? zg_evd_decode(packed, len, &src_len) : NULL;
+			free(packed);
+			snprintf(loaded, sizeof(loaded), "%s", src ? path : "");
+		}
+		if (!src || first < 0 || count <= 0 || count > s->total - i
+		    || 24 + ((long)first + count) * ZG_RECORD > src_len) {
+			fprintf(stderr, "scene %d: event %d cannot take events %d+%d from %s\n",
+			        s->id, i, first, count, path);
+			ok = 0;
+		} else {
+			memcpy(r, src + 24 + (long)first * ZG_RECORD, (size_t)count * ZG_RECORD);
+		}
+	}
+	free(src);
+	return ok ? 0 : -1;
+}
 
 int zg_scene_load(ZgScene *s, int scene_id)
 {
@@ -82,6 +123,7 @@ int zg_scene_load(ZgScene *s, int scene_id)
 			s->charstart = zg_int(s->file, 16);
 			s->rec = s->file + 24;
 			if (s->total <= 0 || 24 + (long)s->total * ZG_RECORD > outlen) goto fail;
+			if (import_events(s)) goto fail;
 		}
 	}
 	free(scn);

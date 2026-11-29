@@ -51,7 +51,7 @@ enum {
 };
 
 enum { ZG_DEAD = 100, ZG_DATA = 200, ZG_SLEEP = 300, ZG_ACTIVE = 400 };
-enum { ZG_KIND_CHAR = 1, ZG_KIND_CHARDRAW = 11, ZG_KIND_MAPDRAW = 12, ZG_KIND_PARTICLEDRAW = 15 };
+enum { ZG_KIND_CHAR = 1, ZG_KIND_IMPORT = 5, ZG_KIND_CHARDRAW = 11, ZG_KIND_MAPDRAW = 12, ZG_KIND_PARTICLEDRAW = 15 };
 /* the drawing methods the characters of this game use */
 enum { ZG_DRAW_LAYER = 0, ZG_DRAW_WAVE = 8, ZG_DRAW_RANDOM = 12, ZG_DRAW_HALF_A = 14,
        ZG_DRAW_NUMBER = 22, ZG_DRAW_NONE = 40 };

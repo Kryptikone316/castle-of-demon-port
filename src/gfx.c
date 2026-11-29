@@ -55,6 +55,28 @@ static uint32_t le32(const uint8_t *p)
 	return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+/* As zg.exe does it (0x42ebd0): in five bits a colour, the level is added and
+ * stops at 31, or taken away and stops at 0; 31 is plain white or black. */
+void gfx_fade(Surface *dst, int level)
+{
+	if (level > 31) level = 31;
+	if (level < -31) level = -31;
+	if (!level) return;
+	uint16_t red[32], green[64], blue[32];
+	for (int c = 0; c < 32; c++) {
+		int v = c + level;
+		v = v < 0 ? 0 : v > 31 ? 31 : v;
+		red[c] = (uint16_t)(v << 11);
+		green[2 * c] = green[2 * c + 1] = (uint16_t)(v << 6);
+		blue[c] = (uint16_t)v;
+	}
+	const size_t n = (size_t)dst->w * dst->h;
+	for (size_t i = 0; i < n; i++) {
+		const uint16_t p = dst->px[i];
+		dst->px[i] = red[p >> 11] | green[(p >> 5) & 63] | blue[p & 31];
+	}
+}
+
 int gfx_map_init(TileMap *m, const uint8_t *file, long size, const Surface *art)
 {
 	if (size < 32) return -1;

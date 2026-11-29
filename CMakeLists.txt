@@ -32,6 +32,6 @@ add_executable(ratelab src/ratelab.c ${COMMON} ${PLATFORM})
 target_include_directories(ratelab PRIVATE src)
 target_link_libraries(ratelab pthread dl m)
 
-add_executable(castleofdemon src/main.c src/sound.c ${COMMON} ${PLATFORM})
+add_executable(castleofdemon src/main.c src/sound.c src/menu.c ${COMMON} ${PLATFORM})
 target_include_directories(castleofdemon PRIVATE src)
 target_link_libraries(castleofdemon pthread dl m)

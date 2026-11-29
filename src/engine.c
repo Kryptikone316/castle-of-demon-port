@@ -1,6 +1,7 @@
 /* The frame loop, event actions, animation and character drawing, in the order
  * zg.exe 1.6.3 does them. */
 #include "engine.h"
+#include "trig.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ int zg_change_scene(ZgGame *g, int scene_id) { return load_scene(g, scene_id); }
 
 void zg_game_stop(ZgGame *g)
 {
+	zg_save_wait();
 	zg_particles_stop(g);
 	free(g->obj);
 	zg_scene_free(&g->scene);
@@ -212,6 +214,38 @@ static void blit_half(Surface *dst, int dx, int dy, const Surface *src, int sx, 
 	}
 }
 
+/* Wave drawing (zg.exe 0x42dea0): each line of the picture is shifted sideways
+ * by dWaveWt x cos(phase + line / dWaveSz degrees); with dWaveMd, every other
+ * line goes the other way. */
+enum { R_WAVESIGN = 0x030, R_WAVEPHASE = 0x034 };       /* int, float */
+
+static void draw_wave(ZgGame *g, int obj, Surface *dst, int x, int y, const Surface *img,
+                      int sx, int sy, int w, int h)
+{
+	const int size = zg_geti(g, obj, 0x098), mode = zg_geti(g, obj, 0x0a0);
+	const double width = (double)zg_geti(g, obj, 0x094);
+	const int phase = (int)zg_getf(g, obj, R_WAVEPHASE);
+	int sign = zg_geti(g, obj, R_WAVESIGN);
+	for (int row = 0; row < h; row++) {
+		const int line = sy + row;
+		int degrees = phase + (size ? line / size : line);
+		if (degrees < 0) degrees = -degrees;   /* cos is even */
+		int shift = (int)(zg_cos_degrees(degrees) * width) * sign;
+		if (mode) sign = -sign;
+		gfx_blit(dst, x + shift, y + row, img, sx, line, w, 1, 1);
+	}
+}
+
+/* what drawing does to a wave's state, every step whether seen or not */
+static void wave_advance(ZgGame *g, int obj)
+{
+	const int lines = zg_geti(g, obj, R_DRAWY2) - zg_geti(g, obj, R_DRAWY1);
+	if (zg_geti(g, obj, 0x0a0) && (lines & 1)) zg_seti(g, obj, R_WAVESIGN, -zg_geti(g, obj, R_WAVESIGN));
+	float phase = zg_getf(g, obj, R_WAVEPHASE) + (float)zg_geti(g, obj, 0x09c) * (1.0f / 60.0f);
+	if (!(phase < 360.0f)) phase -= 360.0f;
+	zg_setf(g, obj, R_WAVEPHASE, phase);
+}
+
 void zg_draw_char(ZgGame *g, int obj, Surface *dst)
 {
 	int fn = zg_geti(g, obj, R_DRAWFN), bmp = zg_geti(g, obj, R_BMPID);
@@ -252,7 +286,10 @@ void zg_draw_char(ZgGame *g, int obj, Surface *dst)
 			gfx_blit(dst, x - at * cw, y, img, (10 % per_row) * cw, top + (10 / per_row) * ch, cw, ch, 1);
 		break;
 	}
-	default:        /* normal; wave is not written yet */
+	case ZG_DRAW_WAVE:
+		draw_wave(g, obj, dst, x, y, img, sx, sy, w, h);
+		break;
+	default:        /* normal */
 		gfx_blit(dst, x, y, img, sx, sy, w, h, 1);
 		break;
 	}
@@ -320,9 +357,11 @@ static void draw_layer(ZgGame *g, int ev, Picture *p)
 		if (y < 0) y -= 0.99f;
 		zg_setf(g, c, R_XDWPOS, x);
 		zg_setf(g, c, R_YDWPOS, y);
-		if (!p->dst || zg_geti(g, c, R_DRAWFN) == ZG_DRAW_NONE || as_backdrop(g, c, p)) continue;
-		settle(p);
-		zg_draw_char(g, c, p->dst);
+		if (p->dst && zg_geti(g, c, R_DRAWFN) != ZG_DRAW_NONE && !as_backdrop(g, c, p)) {
+			settle(p);
+			zg_draw_char(g, c, p->dst);
+		}
+		if (zg_geti(g, c, R_DRAWFN) == ZG_DRAW_WAVE) wave_advance(g, c);
 	}
 }
 
@@ -379,6 +418,7 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 		else draw_map(g, e, &picture);
 	}
 	settle(&picture);
+	if (dst && g->fade) gfx_fade(dst, g->fade);
 	g->steps++;
 	/* 3. saving, loading and scene changes take effect once the frame is finished */
 	if (g->save_slot) {
