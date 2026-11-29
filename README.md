@@ -13,11 +13,14 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 |---|---|
 | Reading the game straight from its original ZIP archive | Sound output |
 | Startup logo, title screen, menu, Continue | Particles (title stars, effects) |
-| Stage maps, the camera, the health display | Several commands the enemies use |
-| The knight: walking, jumping, attacking, collision with walls, floors and objects | Wave drawing; options menu |
+| Stage maps, the camera, the health display | Wave drawing; options menu |
+| The knight: walking, jumping, attacking, collision with walls, floors and objects | |
 | Signs (Japanese; English if a translation file is present), saving, pause | |
+| Enemies' script commands: moving, aiming, waking, going back to sleep | |
 
-It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
+Apart from the two particle commands, every script command the game uses is written. Enemy
+behaviour has had stress tests and a look at test pictures; it has not been compared with the
+original. It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
 port's own font, so its layout is close to, not identical to, the original's Windows fonts. The
 language is set in `system.ini` beside the game archive (`language=english` or `japanese`); an
 English translation is not part of this repository.

@@ -2,7 +2,9 @@
  * number is its line in ZGE's command list; behaviour is as read from zg.exe
  * 1.6.3. A script is up to 50 lines of (command, a, b, c, d). */
 #include "engine.h"
+#include "trig.h"
 
+#include <math.h>
 #include <stdio.h>
 
 /* ------------------------------------------------------------ variables */
@@ -94,6 +96,121 @@ void zg_var_set(ZgGame *g, int obj, int var, float v)
 /* ------------------------------------------------------------- commands */
 
 static int event_ok(const ZgGame *g, int id) { return id >= 0 && id < g->scene.total; }
+
+/* the original's random numbers (Microsoft's rand), spread over lo..hi */
+static float random_between(ZgGame *g, float lo, float hi)
+{
+	g->rng = g->rng * 214013u + 2531011u;
+	int r = (int)((g->rng >> 16) & 0x7fff);
+	return lo + (float)r * (1.0f / 32767.0f) * (hi - lo);
+}
+
+/* centre of an event, from where it will be */
+static float centre_x(const ZgGame *g, int e) { return (float)zg_geti(g, e, R_CENTX) + zg_getf(g, e, R_XNPOS); }
+static float centre_y(const ZgGame *g, int e) { return (float)zg_geti(g, e, R_CENTY) + zg_getf(g, e, R_YNPOS); }
+
+/* which of `dirs` directions (0 up, clockwise) the way dx,dy points: the same
+ * answer as the original's atan2, found by comparing with the dividing lines */
+static int direction(int dx, int dy, int dirs)
+{
+	if (!dx && !dy) return 0;
+	const float (*edge)[2] = dirs == 64 ? zg_edge64 : zg_edge16;
+	const float right = (float)dx, up = (float)-dy;
+	for (int k = 0; k < dirs; k++) {
+		const float *from = edge[(k + dirs - 1) % dirs], *to = edge[k];
+		if (right * from[1] - up * from[0] > 0.0f && right * to[1] - up * to[0] < 0.0f) return k;
+	}
+	return 0;
+}
+
+/* act_sleep: wake up to `most` (0: all) sleeping characters of first..last,
+ * placed by `how` at or around this one, as when something is thrown */
+static void wake_sleepers(ZgGame *g, int self, int first, int last, int most, int how)
+{
+	int woken = 0;
+	for (int e = first; e <= last; e++) {
+		if (!event_ok(g, e) || zg_geti(g, e, R_STATE) != ZG_SLEEP || zg_geti(g, e, R_KIND) != ZG_KIND_CHAR)
+			continue;
+		if (how >= 1 && how <= 4) {
+			int x = (int)zg_getf(g, self, R_XNPOS), y = (int)zg_getf(g, self, R_YNPOS);
+			if (how >= 3) {         /* centre on centre */
+				x += zg_geti(g, self, R_CENTX) - zg_geti(g, e, R_CENTX);
+				y += zg_geti(g, self, R_CENTY) - zg_geti(g, e, R_CENTY);
+			}
+			zg_seti(g, e, R_INITX, x);
+			zg_seti(g, e, R_INITY, y);
+			zg_seti(g, e, R_INITZ, (int)zg_getf(g, self, R_ZNPOS));
+			zg_init_pos(g, e);
+			if (how == 2 || how == 4) {
+				zg_seti(g, e, R_XADD, zg_geti(g, self, R_XADD));
+				zg_seti(g, e, R_YADD, zg_geti(g, self, R_YADD));
+				zg_seti(g, e, R_ZADD, zg_geti(g, self, R_ZADD));
+			}
+			zg_seti(g, e, R_XPOS, zg_geti(g, self, R_XPOS));
+			zg_seti(g, e, R_YPOS, zg_geti(g, self, R_YPOS));
+			zg_seti(g, e, R_ZPOS, zg_geti(g, self, R_ZPOS));
+		}
+		zg_seti(g, e, R_STATE, ZG_ACTIVE);
+		zg_seti(g, e, R_ACTEVT, self);
+		if (++woken == most) break;
+	}
+}
+
+/* sleep_screen: gone further than `range` past the sides of the view of drawing
+ * event `view`? sides: 1 top, 2 right, 4 bottom, 8 left (0: all) */
+static void sleep_off_screen(ZgGame *g, int self, int view, int reset, int range, int sides)
+{
+	if (!event_ok(g, view)) return;
+	int left = 0, top = 0, right = 640, bottom = 480;
+	if (zg_geti(g, view, 0x08c)) {
+		left = zg_geti(g, view, R_DRAWX1);
+		top = zg_geti(g, view, R_DRAWY1);
+		right = zg_geti(g, view, R_DRAWX2);
+		bottom = zg_geti(g, view, R_DRAWY2);
+	}
+	const float x = zg_getf(g, self, R_XNPOS), y = zg_getf(g, self, R_YNPOS);
+	const float vx = zg_getf(g, view, R_XNPOS), vy = zg_getf(g, view, R_YNPOS);
+	int out = 0;
+	if ((float)(top - zg_geti(g, self, R_SYSIZ) - range) + vy > y) out |= 1;
+	if ((float)(right + range) + vx < x) out |= 2;
+	if ((float)(bottom + range) + vy < y) out |= 4;
+	if (x < (float)(left - zg_geti(g, self, R_SXSIZ) - range) + vx) out |= 8;
+	zg_seti(g, self, R_RETVAL, 0);
+	if (out & (sides ? sides : 15)) {
+		zg_seti(g, self, R_STATE, ZG_SLEEP);
+		if (reset) zg_init_pos(g, self);
+		zg_seti(g, self, R_RETVAL, 1);
+	}
+}
+
+/* anim: step towards the last frame of the pattern and stay there; var `report`
+ * gets 0 waiting, 1 stepped, 2 began, 3 at the end */
+static void animate_once(ZgGame *g, int self, int report)
+{
+	zg_var_set(g, self, report, 0);
+	const int data = zg_geti(g, self, R_ANIMID);
+	if (!data || !event_ok(g, data) || zg_geti(g, self, R_STATE) == ZG_SLEEP) return;
+	const int count = zg_geti(g, self, R_ANMCNT);
+	if (count != 0 && zg_geti(g, self, R_LASTANM) == zg_geti(g, self, R_NOWANM)) {
+		zg_seti(g, self, R_ANMCNT, count - 1);
+		return;
+	}
+	zg_var_set(g, self, report, 1);
+	const int n = zg_geti(g, self, R_NOWANM);
+	if (n < 0 || n > 249) return;
+	int frame = zg_geti(g, self, R_NOWFRM);
+	const int first = n > 0 ? zg_geti(g, data, 0x010 + n * 4) + 1 : 0;
+	const int last = zg_geti(g, data, 0x014 + n * 4);
+	if (frame <= first) {
+		frame = first;
+		zg_var_set(g, self, report, 2);
+	}
+	if (frame >= last) {
+		zg_var_set(g, self, report, 3);
+		frame = last;
+	}
+	zg_show_frame(g, self, frame);
+}
 
 void zg_audio(ZgGame *g, int kind, int id, int loop)
 {
@@ -202,9 +319,29 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 	case 13:        /* play_sound */
 		zg_audio(g, AUDIO_SFX, INDEX(b, a), c);
 		break;
-	case 14:        /* add: a += var b or c; result into d if given */
-		SET(d ? d : a, GET(a) + VALUE(b, c));
+	case 14:        /* add: a += var b or c */
+		SET(a, GET(a) + VALUE(b, c));
 		break;
+	case 15:        /* mul: a *= var b or c */
+		SET(a, GET(a) * VALUE(b, c));
+		break;
+	case 98: {      /* div: a /= var b or c */
+		const float by = VALUE(b, c);
+		if (by != 0.0f) SET(a, GET(a) / by);    /* (the original does not check) */
+		break;
+	}
+	case 18:        /* let_rand: a = something from b to c */
+		SET(a, random_between(g, NUMBER(b), NUMBER(c)));
+		break;
+	case 47:        /* add_rand */
+		SET(a, GET(a) + random_between(g, NUMBER(b), NUMBER(c)));
+		break;
+	case 193: {     /* mod: a = b % (var c or d), in whole numbers */
+		const int value = (int)GET(b), by = (int)VALUE(c, d);
+		if (by != 0 && by != -1) SET(a, (float)(value % by));
+		else if (by == -1) SET(a, 0);
+		break;
+	}
 	case 17:        /* init_pos */
 		zg_init_pos(g, self);
 		break;
@@ -312,7 +449,73 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		break;
 	}
 	case 32:        /* dec */
-		SET(d ? d : a, GET(a) - VALUE(b, c));
+		SET(a, GET(a) - VALUE(b, c));
+		break;
+	case 34:        /* act_sleep: events a..b, at most c, placed by d */
+		wake_sleepers(g, self, a, b, c, d);
+		break;
+	case 59: case 65: {     /* 64way / 16way: move in direction a (or var b) at speed var d or c */
+		const int dirs = op == 59 ? 64 : 16;
+		const int dir = INDEX(b, a) & (dirs - 1);
+		const float speed = VALUE(d, c);
+		const int x = op == 59 ? zg_move64_x[dir] : zg_move16_x[dir];
+		const int y = op == 59 ? zg_move64_y[dir] : zg_move16_y[dir];
+		zg_setf(g, self, R_XADD, (float)((double)x * speed * 0.0001));
+		zg_setf(g, self, R_YADD, (float)((double)y * speed * 0.0001));
+		zg_seti(g, self, R_MANGLE, dir * (op == 59 ? 4 : 16));   /* of 256 */
+		zg_setf(g, self, R_MSPEED, speed);
+		break;
+	}
+	case 61: case 67: {     /* 64angle / 16angle: var c = the way to event a (or var b) */
+		const int target = INDEX(b, a);
+		if (!event_ok(g, target)) break;
+		float dx, dy;
+		if (target == self) {   /* itself: from where it will be back to where it is */
+			dx = zg_getf(g, self, R_XPOS) - zg_getf(g, self, R_XNPOS);
+			dy = zg_getf(g, self, R_YPOS) - zg_getf(g, self, R_YNPOS);
+		} else {
+			dx = centre_x(g, target) - centre_x(g, self);
+			dy = centre_y(g, target) - centre_y(g, self);
+		}
+		SET(c, (float)direction((int)dx, (int)dy, op == 61 ? 64 : 16));
+		break;
+	}
+	case 71: {      /* distance: a = between the centres of this and event b (or var c) */
+		const int target = INDEX(c, b);
+		if (!event_ok(g, target)) break;
+		const double dx = centre_x(g, target) - centre_x(g, self);
+		const double dy = centre_y(g, target) - centre_y(g, self);
+		SET(a, (float)sqrt(dx * dx + dy * dy));
+		break;
+	}
+	case 126: {     /* scope_goto: b <= var a < c -> line d */
+		const int x = (int)GET(a);
+		if (x >= b && x < c) JUMP(d);
+		break;
+	}
+	case 128: case 129: {   /* get_mapcid / let_mapcid: the tile of map event b at vars c, d */
+		TileMap *m = zg_event_map(g, b);
+		if (!m) break;
+		const int x = (int)GET(c), y = (int)GET(d);
+		const int tx = x / m->tile, ty = y / m->tile;
+		if (tx < 0 || ty < 0 || tx >= m->w || ty >= m->h) break;
+		const int at = m->w * ty + tx;
+		if (op == 128) {
+			SET(a, (float)at);
+			zg_seti(g, self, R_RETVAL, m->cells[at]);
+		} else {
+			((uint8_t *)m->cells)[at] = (uint8_t)(int)GET(a);
+		}
+		break;
+	}
+	case 145:       /* flash: fills the screen while events act, and the original's
+	                 * drawing pass then paints over it, so nothing to see */
+		break;
+	case 178:       /* sleep_screen: view a, reset b, range c, sides d */
+		sleep_off_screen(g, self, a, b, c, d);
+		break;
+	case 179:       /* anim */
+		animate_once(g, self, a);
 		break;
 	case 36: {      /* scene: change after this frame */
 		int s = INDEX(b, a);

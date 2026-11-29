@@ -17,7 +17,8 @@
 /* byte offsets in a record (all 32-bit little-endian) */
 enum {
 	R_STATE = 0x000,        /* cNowSt: see ZG_ACTIVE ... */
-	R_INITX = 0x004, R_INITY = 0x008,
+	R_INITX = 0x004, R_INITY = 0x008, R_INITZ = 0x00c,
+	R_MANGLE = 0x018, R_MSPEED = 0x01c,   /* cMAngle, cMSpeed (float) */
 	R_LAYER = 0x024,        /* dLayer */
 	R_XPOS = 0x048, R_YPOS = 0x04c,         /* cXpos/cYpos, float */
 	R_XNPOS = 0x054, R_YNPOS = 0x058,       /* cXnpos/cYnpos, float */

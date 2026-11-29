@@ -73,6 +73,26 @@ over.
   `%fm` `%fs`.
 - `save_data` and `load_data` act after the frame.
 
+## Commands the enemies use
+- `add`, `mul`, `div`, `dec` store into their first operand (a fourth operand, set on one `dec`
+  line in this game, is ignored by 1.6.3; later ZGE versions give it a meaning).
+- Random numbers are Microsoft's `rand` (0..32767) spread over the given range.
+- Directions count clockwise from up, 16 or 64 to the circle. `16way`/`64way` take movement from
+  integer tables (x10000) and store the angle in 256ths. `16angle`/`64angle` give the direction
+  from this object's centre to the target's (next positions); aimed at itself, an object gets the
+  direction from its next position back to its current one. A zero distance is direction 0.
+  `tools/maketrig.py` generates `src/trig.h`; given a `zg.exe`, it first checks the movement
+  tables against the engine's. The port calls no `atan2` while playing.
+- `act_sleep` wakes sleeping characters of an id range; modes 1-4 place each at this object
+  (top left or centre, with or without its movement). A count of 0 means no limit.
+- `sleep_screen` puts an object to sleep once it is further than a margin outside a drawing
+  event's view.
+- `anim` steps toward a pattern's last frame and stays there; its variable gets 0 waiting,
+  1 stepped, 2 began, 3 at the end.
+- `get_mapcid` / `let_mapcid` read and change the map's tiles while playing.
+- `flash` fills the screen during the update pass, which the drawing pass then covers.
+- `div` by zero is skipped in the port (the original does not check).
+
 ## Drawing methods used by the characters
 0 normal, 8 wave, 12 random line offset, 14 every other frame, 22 number, 40 none.
 
