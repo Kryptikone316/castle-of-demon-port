@@ -24,7 +24,7 @@ uint8_t *zg_evd_decode(const uint8_t *in, long len, long *outlen)
 }
 
 /* scene.scn: 32-bit count, then entries of 136 bytes: scene, kind, path[128]. */
-enum { RES_IMAGE = 100, RES_MAP = 500, RES_EVENTS = 600 };
+enum { RES_IMAGE = 100, RES_MAP = 500, RES_EVENTS = 600, RES_TEXT = 700 };
 
 int zg_scene_load(ZgScene *s, int scene_id)
 {
@@ -43,6 +43,16 @@ int zg_scene_load(ZgScene *s, int scene_id)
 			if (s->nimages >= ZG_MAX_IMAGES || data_load_image(path, &s->image[s->nimages], 1))
 				goto fail;
 			s->nimages++;
+		} else if (kind == RES_TEXT && !s->text) {
+			s->text = data_load(path, &s->text_len);
+			/* ".\\STAGE1\\MSG.TXT" -> "stage1" */
+			const char *p0 = path[0] == '.' && path[1] == '\\' ? path + 2 : path;
+			size_t k = 0;
+			while (p0[k] && p0[k] != '\\' && p0[k] != '/' && k < sizeof(s->text_name) - 1) {
+				s->text_name[k] = (char)(p0[k] >= 'A' && p0[k] <= 'Z' ? p0[k] + 32 : p0[k]);
+				k++;
+			}
+			s->text_name[k] = 0;
 		} else if (kind == RES_MAP) {
 			long len;
 			uint8_t *file = data_load(path, &len);
@@ -89,6 +99,7 @@ void zg_scene_free(ZgScene *s)
 		free(s->map[i]);
 		free(s->mapfile[i]);
 	}
+	free(s->text);
 	free(s->file);
 	memset(s, 0, sizeof(*s));
 }

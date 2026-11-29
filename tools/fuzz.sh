@@ -12,6 +12,7 @@ int main(int argc, char **argv)
 {
 	static ZgGame g; static uint16_t px[640 * 480]; Surface s = { 640, 480, px };
 	if (data_open(argv[1]) || zg_game_start(&g, atoi(argv[2]))) return 2;
+	g.save_dir = argv[5];
 	srand((unsigned)atoi(argv[3])); long steps = atol(argv[4]); unsigned keys = 0;
 	for (long i = 0; i < steps && !g.quit; i++) {
 		if (rand() % 12 == 0) keys = (unsigned)rand() & (K_UP | K_RIGHT | K_DOWN | K_LEFT | K_B1 | K_B2 | (rand() % 20 ? 0 : K_B3));
@@ -20,9 +21,10 @@ int main(int argc, char **argv)
 	zg_game_stop(&g); data_close(); return 0;
 }
 C
-gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/zg.c src/gfx.c src/data.c -lm || exit 1
+gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/zg.c src/gfx.c src/data.c -lm || exit 1
+SAVES=$(mktemp -d "$PWD/build-host/fuzz-saves.XXXXXX")
 for scene in 5 6 4 2 3 1; do for seed in $(seq 1 ${2:-3}); do
-  if build-host/fuzz "$ZIP" $scene $seed ${1:-6000} > build-host/fuzz-$scene-$seed.log 2>&1; then echo "scene $scene seed $seed ok"
+  if build-host/fuzz "$ZIP" $scene $seed ${1:-6000} "$SAVES" > build-host/fuzz-$scene-$seed.log 2>&1; then echo "scene $scene seed $seed ok"
   else echo "scene $scene seed $seed FAILED:"; grep -m8 -E "ERROR|runtime error|#[0-9]" build-host/fuzz-$scene-$seed.log; fi
 done; done
 cat build-host/fuzz-*.log | grep -o "command [0-9]* not implemented" | sort -u -k2 -n | awk '{print $2}' | tr '\n' ' ' | sed 's/^/commands met but not written yet: /'; echo

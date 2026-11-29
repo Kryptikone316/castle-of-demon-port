@@ -42,8 +42,11 @@ int zg_game_start(ZgGame *g, int scene_id)
 {
 	memset(g, 0, sizeof(*g));
 	g->rng = 12345;
+	g->music = -1;
 	return load_scene(g, scene_id);
 }
+
+int zg_change_scene(ZgGame *g, int scene_id) { return load_scene(g, scene_id); }
 
 void zg_game_stop(ZgGame *g)
 {
@@ -358,7 +361,19 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 	}
 	settle(&picture);
 	g->steps++;
-	/* 3. a scene change takes effect once the frame is finished */
+	/* 3. saving, loading and scene changes take effect once the frame is finished */
+	if (g->save_slot) {
+		zg_save(g, g->save_slot - 1);
+		g->save_slot = 0;
+	}
+	if (g->load_slot) {
+		int slot = g->load_slot - 1;
+		g->load_slot = 0;
+		if (zg_load(g, slot) == 0) {
+			g->next_scene = 0;
+			return;
+		}
+	}
 	if (g->next_scene) {
 		int next = g->next_scene;
 		g->next_scene = 0;

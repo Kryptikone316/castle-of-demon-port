@@ -3,6 +3,7 @@
  * Run from the folder that holds the game archive (as the HCL port does). */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "PHL.h"
 #include "data.h"
@@ -33,6 +34,25 @@ static unsigned read_keys(int scene)
 	return k;
 }
 
+/* Settings live in system.ini beside the game archive, as in the HCL port, and
+ * are written with the defaults (English) on the first run. */
+static int read_language(void)
+{
+	char line[128];
+	int language = ZG_ENGLISH;
+	FILE *f = fopen("system.ini", "r");
+	if (f) {
+		while (fgets(line, sizeof(line), f))
+			if (!strncmp(line, "language=", 9))
+				language = !strncmp(line + 9, "japanese", 8) ? ZG_JAPANESE : ZG_ENGLISH;
+		fclose(f);
+	} else if ((f = fopen("system.ini", "w")) != NULL) {
+		fprintf(f, "# language=english or language=japanese\r\nlanguage=english\r\n");
+		fclose(f);
+	}
+	return language;
+}
+
 static void log_audio(const ZgGame *g)
 {
 	for (int i = 0; i < g->naudio; i++)
@@ -56,6 +76,12 @@ int main(int argc, char **argv)
 	}
 	if (PHL_Init() != 0) return 3;
 	if (zg_game_start(&game, 1) != 0) return 2;
+	/* run from gamedata/: saves stay there, the port's translations are in
+	 * ../lang */
+	game.save_dir = ".";
+	game.lang_dir = getenv("COD_LANG_DIR") ? getenv("COD_LANG_DIR") : "../lang";
+	game.language = read_language();
+	fprintf(stderr, "settings: language %s\n", game.language == ZG_JAPANESE ? "japanese" : "english");
 
 	Surface screen = { SCREEN_W, SCREEN_H, PHL_Framebuffer() };
 	const int64_t period = 1000000000 / PICTURE_RATE;

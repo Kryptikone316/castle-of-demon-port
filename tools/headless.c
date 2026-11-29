@@ -41,6 +41,9 @@ int main(int argc, char **argv)
 	static uint16_t px[640 * 480];
 	Surface screen = { 640, 480, px };
 	if (argc < 6 || data_open(argv[1]) || zg_game_start(&g, 1)) return 2;
+	g.language = getenv("COD_LANG") && !strcmp(getenv("COD_LANG"), "jp") ? ZG_JAPANESE : ZG_ENGLISH;
+	g.lang_dir = getenv("COD_LANG_DIR") ? getenv("COD_LANG_DIR") : "lang";
+	g.save_dir = getenv("COD_SAVE_DIR") ? getenv("COD_SAVE_DIR") : argv[5];
 	long steps = atol(argv[2]);
 	int last_scene = 1;
 	for (long s = 1; s <= steps && !g.quit; s++) {

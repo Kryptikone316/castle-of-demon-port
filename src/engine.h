@@ -20,6 +20,18 @@ enum {
 };
 
 typedef struct { int kind, id, loop; } AudioEvent;
+enum { ZG_ENGLISH, ZG_JAPANESE };
+#define ZG_TEXT_MAX 4096
+
+/* the sign message being shown, and the msg_* settings */
+typedef struct {
+	int open, id, obj, text_scene, pos, length, new_page;
+	int x, y, line;                 /* pen, and tallest character on the line */
+	int size, big, small, now;      /* pixel sizes; now: the one in use */
+	int per_frame, spacing, background, shadow;
+	uint16_t colour, shade;
+	uint16_t text[ZG_TEXT_MAX];     /* the scene's messages, as Unicode */
+} ZgMessage;
 enum { AUDIO_MUSIC, AUDIO_SFX, AUDIO_STOP_MUSIC };
 
 typedef struct {
@@ -30,6 +42,12 @@ typedef struct {
 	unsigned key_mask_seen;         /* what key_input_chk last saw */
 	int current;                    /* event being processed (cEvtID) */
 	int next_scene;                 /* 0: none pending */
+	int save_slot, load_slot;       /* slot + 1, done after the frame; 0: none */
+	int music;                      /* music playing, -1: none (kept in saves) */
+	int language;                   /* ZG_ENGLISH or ZG_JAPANESE */
+	const char *lang_dir;           /* where the port's translations are */
+	const char *save_dir;           /* NULL: the current folder */
+	ZgMessage msg;
 	int quit;
 	long steps;                     /* 1/60 s since start */
 	uint32_t rng;
@@ -45,6 +63,16 @@ void zg_game_stop(ZgGame *g);
 /* One 1/60 s step, as one frame of the original: characters act, then the
  * drawing events act, commit positions and (if dst is not NULL) draw. */
 void zg_game_step(ZgGame *g, unsigned keys, Surface *dst);
+
+/* save.c */
+int  zg_save(ZgGame *g, int slot);
+int  zg_load(ZgGame *g, int slot);
+int  zg_change_scene(ZgGame *g, int scene_id);
+void zg_audio(ZgGame *g, int kind, int id, int loop);
+
+/* message.c */
+void zg_msg_setting(ZgGame *g, int op, int a, int b, int c);
+void zg_msg_show(ZgGame *g, int obj, int id, int state_var);
 
 /* engine internals shared with vm.c */
 float zg_var_get(ZgGame *g, int obj, int var);

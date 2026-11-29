@@ -14,7 +14,7 @@ set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 add_compile_options(-std=gnu99 -fno-strict-aliasing -Wall -Wno-unused-function -Wno-misleading-indentation)
 
-set(COMMON src/phl_time.c src/gfx.c src/data.c src/zg.c src/vm.c src/engine.c src/collision.c)
+set(COMMON src/phl_time.c src/gfx.c src/data.c src/zg.c src/vm.c src/engine.c src/collision.c src/message.c src/save.c)
 if(SF3500)
 	add_definitions(-D_SF3500)
 	set(PLATFORM src/sf3500/system.c src/sf3500/graphics.c src/sf3500/input.c

@@ -64,6 +64,9 @@ typedef struct {
 	int nmaps;
 	uint8_t *mapfile[ZG_MAX_MAPS];  /* tiles can be changed while playing */
 	TileMap *map[ZG_MAX_MAPS];
+	uint8_t *text;                  /* the scene's message file (cp932) */
+	long text_len;
+	char text_name[32];             /* its folder, lower case: "stage1" */
 } ZgScene;
 
 static inline int32_t zg_int(const uint8_t *r, int off)

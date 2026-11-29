@@ -95,14 +95,31 @@ void zg_var_set(ZgGame *g, int obj, int var, float v)
 
 static int event_ok(const ZgGame *g, int id) { return id >= 0 && id < g->scene.total; }
 
-static void audio_event(ZgGame *g, int kind, int id, int loop)
+void zg_audio(ZgGame *g, int kind, int id, int loop)
 {
+	if (kind == AUDIO_MUSIC) g->music = loop ? id : -1;
+	if (kind == AUDIO_STOP_MUSIC) g->music = -1;
 	if (g->naudio < 32) {
 		g->audio[g->naudio].kind = kind;
 		g->audio[g->naudio].id = id;
 		g->audio[g->naudio].loop = loop;
 		g->naudio++;
 	}
+}
+
+/* all_stop / all_run work by swapping an object's action for an empty one and
+ * back: 1<->4, 3<->5, 6<->7, 8<->9. Characters and drawing events only. */
+static void stop_or_run(ZgGame *g, int e, int stop)
+{
+	static const struct { int run, stopped; } pair[] = { {1, 4}, {3, 5}, {6, 7}, {8, 9} };
+	if (!event_ok(g, e) || zg_geti(g, e, R_STATE) < ZG_SLEEP) return;
+	int kind = zg_geti(g, e, R_KIND), action = zg_geti(g, e, R_ACTION);
+	if (kind != ZG_KIND_CHAR && (kind < 11 || kind > 14)) return;
+	for (unsigned i = 0; i < sizeof(pair) / sizeof(pair[0]); i++)
+		if (action == (stop ? pair[i].run : pair[i].stopped)) {
+			zg_seti(g, e, R_ACTION, stop ? pair[i].stopped : pair[i].run);
+			return;
+		}
 }
 
 /* kill / sleep / active share their shape */
@@ -148,10 +165,10 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		}
 		break;
 	case 2:         /* play_audio a (or var b), looping if c */
-		audio_event(g, AUDIO_MUSIC, INDEX(b, a), c);
+		zg_audio(g, AUDIO_MUSIC, INDEX(b, a), c);
 		break;
 	case 3:         /* stop_audio */
-		audio_event(g, AUDIO_STOP_MUSIC, INDEX(b, a), 0);
+		zg_audio(g, AUDIO_STOP_MUSIC, INDEX(b, a), 0);
 		break;
 	case 4:         /* then: var a non-zero -> line b, else line c (0: next) */
 		if (GET(a) != 0.0f) JUMP(b);
@@ -183,7 +200,7 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		break;
 	}
 	case 13:        /* play_sound */
-		audio_event(g, AUDIO_SFX, INDEX(b, a), c);
+		zg_audio(g, AUDIO_SFX, INDEX(b, a), c);
 		break;
 	case 14:        /* add: a += var b or c; result into d if given */
 		SET(d ? d : a, GET(a) + VALUE(b, c));
@@ -326,6 +343,34 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		}
 		break;
 	}
+	case 78: case 79: {     /* all_stop / all_run: event a (or var b), 0: all but this one */
+		int only = INDEX(b, a);
+		if (only) {
+			stop_or_run(g, only, op == 78);
+			break;
+		}
+		for (int e = 0; e < g->scene.total; e++)
+			if (e != self) stop_or_run(g, e, op == 78);
+		break;
+	}
+	case 131: case 132: case 168: case 169: case 171:      /* msg settings */
+		zg_msg_setting(g, op, b, c, d);
+		break;
+	case 170:       /* msg_scroll: this game turns scrolling off */
+		break;
+	case 167:       /* show_msg: message a (or var b), work variables from c */
+		zg_msg_show(g, self, INDEX(b, a), c);
+		break;
+	case 137: case 138: {   /* save_data / load_data, slot a (or var b) */
+		int slot = INDEX(b, a);
+		if (slot >= 0 && slot < 10) {
+			if (op == 137) g->save_slot = slot + 1;
+			else g->load_slot = slot + 1;
+		}
+		break;
+	}
+	case 155:       /* set_aud_vol: with the sound output */
+		break;
 	case 80:        /* anim_loop */
 		zg_seti(g, self, R_RETVAL, 0);
 		if (zg_geti(g, self, R_ANIMID) && zg_geti(g, self, R_STATE) != ZG_SLEEP)

@@ -12,11 +12,17 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Works | Not yet |
 |---|---|
 | Reading the game straight from its original ZIP archive | Sound output |
-| Startup logo, title screen, menu | Particles (title stars, effects) |
-| Stage maps, the camera, the health display | Some commands enemies, signs and pausing use |
-| The knight: walking, jumping, attacking, collision with walls, floors and objects | Wave drawing; saving and loading; options menu; languages |
+| Startup logo, title screen, menu, Continue | Particles (title stars, effects) |
+| Stage maps, the camera, the health display | Several commands the enemies use |
+| The knight: walking, jumping, attacking, collision with walls, floors and objects | Wave drawing; options menu |
+| Signs (Japanese; English if a translation file is present), saving, pause | |
 
-It is not ready to play through. Compared with the original running under Wine, pictures of the
+It is not ready to play through. Saves use the port's own format. Sign text is drawn with the
+port's own font, so its layout is close to, not identical to, the original's Windows fonts. The
+language is set in `system.ini` beside the game archive (`language=english` or `japanese`); an
+English translation is not part of this repository.
+
+Compared with the original running under Wine, pictures of the
 steady logo, the opening of stage 1, walking, attacking and jumping are pixel-identical (all
 reproduced from scripted key presses, on the PC build and on the MIPS build under QEMU). On the
 title screen the differences are the missing stars and the menu cursor, which is deliberately

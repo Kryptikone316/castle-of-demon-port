@@ -64,6 +64,15 @@ over.
 - The map header: width, height, tile size, tile image number, ... and the screen size in tiles.
 - Number drawing shows variable l0 right aligned at the object.
 
+## Stopping, signs and saving
+- `all_stop` / `all_run` swap an object's action for an empty one and back: 1<->4, 3<->5,
+  6<->7, 8<->9 (characters and drawing events; with target 0, every event but the caller).
+- `show_msg` draws into the picture of the object running it, inside its hit box; with the
+  background flag the next image of the scene is behind the text. State variable: -1 reset,
+  0 typing, 1 page wait, 2 pause, 3 end. Message codes used by this game: `%%` `%p` `%fl`
+  `%fm` `%fs`.
+- `save_data` and `load_data` act after the frame.
+
 ## Drawing methods used by the characters
 0 normal, 8 wave, 12 random line offset, 14 every other frame, 22 number, 40 none.
 
