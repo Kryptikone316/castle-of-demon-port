@@ -1,5 +1,5 @@
 /* headless <game.zip> <steps> <keys> <shots> <outdir> [watch]
- * keys:  "from-to:name+name,..."  names up right down left jump attack pause
+ * keys:  "from-to:name+name,..."  names up right down left b1 (Shift: attack, decide) b2 (Z: jump) b3 (X: pause)
  * shots: "step,step,..."          pictures saved as outdir/stepNNNNN.ppm
  * Prints scene changes, sound requests and, with watch="id:var,...", values. */
 #include <stdio.h>
@@ -10,7 +10,7 @@
 
 static const struct { const char *name; unsigned bit; } names[] = {
 	{"up", K_UP}, {"right", K_RIGHT}, {"down", K_DOWN}, {"left", K_LEFT},
-	{"jump", K_B1}, {"attack", K_B2}, {"pause", K_B3}, {"b4", K_B4} };
+	{"b1", K_B1}, {"b2", K_B2}, {"b3", K_B3}, {"b4", K_B4} };
 
 static unsigned keys_at(const char *spec, long step)
 {

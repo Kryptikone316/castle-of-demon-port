@@ -13,7 +13,9 @@
 #define SCENE_TITLE 2
 
 /* Controls follow the HCL port: A jump, B attack, Start/Select menu; in menus
- * B or Start decides. */
+ * B or Start decides. In this game the scripts jump on the original's Z
+ * (button 2) and attack on Shift (button 1), which also decides in menus - the
+ * reverse of what its readme says. So B is button 1 and A is button 2. */
 static unsigned read_keys(int scene)
 {
 	unsigned k = 0;
@@ -21,11 +23,11 @@ static unsigned read_keys(int scene)
 	if (btnDown.held) k |= K_DOWN;
 	if (btnLeft.held) k |= K_LEFT;
 	if (btnRight.held) k |= K_RIGHT;
+	if (btnB.held) k |= K_B1;
+	if (btnA.held) k |= K_B2;
 	if (scene == SCENE_TITLE) {
-		if (btnB.held || btnStart.held) k |= K_B1;
+		if (btnStart.held) k |= K_B1;
 	} else {
-		if (btnA.held) k |= K_B1;
-		if (btnB.held) k |= K_B2;
 		if (btnStart.held || btnSelect.held) k |= K_B3;
 	}
 	return k;

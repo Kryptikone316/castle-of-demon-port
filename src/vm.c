@@ -39,7 +39,7 @@ static unsigned key_bit(int var)
 	case 81: return K_RIGHT;
 	case 82: return K_DOWN;
 	case 83: return K_LEFT;
-	case 84: return K_B1;           /* Space: this game's decide/jump too */
+	case 84: return K_B1;           /* Space (not on the handheld) */
 	case 85: return K_B1;
 	case 86: return K_B2;
 	case 87: return K_B3;
@@ -166,6 +166,13 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		else if (event_ok(g, d)) zg_var_set(g, d, a, v);
 		break;
 	}
+	case 7: {       /* get: a = variable c of event b (0: the next one, below 0:
+	                 * the one before), or of the event in variable d */
+		int from = b < 0 ? self - 1 : b == 0 ? self + 1 : b;
+		if (d) from = (int)GET(d);
+		if (event_ok(g, from)) SET(a, zg_var_get(g, from, c));
+		break;
+	}
 	case 8:         /* break */
 		zg_seti(g, self, R_PC, ZG_SCRIPT_LINES);
 		break;
@@ -183,6 +190,95 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		break;
 	case 17:        /* init_pos */
 		zg_init_pos(g, self);
+		break;
+	case 12:        /* cls: the screen is redrawn every picture anyway */
+		break;
+	case 19:        /* hit_evt against events a..b (or variables c, d) */
+		zg_hit_rects(g, self, INDEX(c, a), INDEX(d, b));
+		break;
+	case 22: case 73: {     /* get_and / get_or: a = b op (var d, or number c) */
+		int x = (int)GET(b), y = d ? (int)GET(d) : c;
+		SET(a, (float)(op == 22 ? (x & y) : (x | y)));
+		break;
+	}
+	case 28:        /* char_move */
+		zg_move_by_add(g, self);
+		break;
+	case 30:        /* active_map */
+		zg_wake_by_map(g, self, a, b, c, d);
+		break;
+	case 31:        /* sleep_map */
+		zg_sleep_by_map(g, self, a, b, c, d);
+		break;
+	case 54: {      /* anim_reset to pattern a (or var b) */
+		int data = zg_geti(g, self, R_ANIMID);
+		if (!data || !event_ok(g, data)) break;
+		int n = INDEX(b, a);
+		if (n < 0 || n > 249) break;
+		zg_seti(g, self, R_NOWANM, n);
+		zg_show_frame(g, self, n ? zg_geti(g, data, 0x010 + n * 4) + 1 : 0);
+		break;
+	}
+	case 72: {      /* is_active: event c (or var d; 0: this one) ? line a : line b */
+		int e = INDEX(d, c);
+		if (!e) e = self;
+		JUMP(event_ok(g, e) && zg_geti(g, e, R_STATE) == ZG_ACTIVE ? a : b);
+		break;
+	}
+	case 76:        /* map_hit_act; the sides pushed back go to variable b */
+		SET(b, (float)zg_map_hit(g, self, a, c, d));
+		break;
+	case 83: {      /* yoko_move: left/right with inertia: top speed a (or var b),
+		         * gain c, loss in variable d (else half the gain) */
+		float top = VALUE(b, a), gain = NUMBER(c), loss = d ? GET(d) : gain * 0.5f;
+		float v = zg_getf(g, self, R_XADD);
+		int l = g->keys & K_LEFT, r = g->keys & K_RIGHT;
+		if (l && !r) {
+			v -= gain;
+			if (v < -top) v = -top;
+		} else if (r && !l) {
+			v += gain;
+			if (v > top) v = top;
+		} else {
+			/* as in the original: the speed may cross zero and be
+			 * taken back again before it settles */
+			if (v < 0) v += loss;
+			if (v > 0) v -= loss;
+			if (-loss < v && v < loss) v = 0;
+		}
+		zg_setf(g, self, R_XADD, v);
+		break;
+	}
+	case 91:        /* hit_evt_act: events a..b, sides met to variable c, mask d */
+		SET(c, (float)zg_hit_rects_solid(g, self, a, b, d));
+		break;
+	case 92:        /* map_hit_slp: map event a, chip b, slope c, offset d */
+		zg_map_slope(g, self, a, b, NUMBER(c), d);
+		break;
+	case 109: {     /* limit a to within +-(var b or number c) */
+		float lim = VALUE(b, c), v = GET(a);
+		if (v < 0) {
+			if (v < -lim) v = -lim;
+		} else if (v > lim) {
+			v = lim;
+		}
+		SET(a, v);
+		break;
+	}
+	case 120: {     /* sync_move with the parent, offset by cInitX/Y and variables a, b */
+		int p = self + zg_geti(g, self, R_PARENT);
+		if (!event_ok(g, p)) break;
+		float ix = (float)zg_geti(g, self, R_INITX), iy = (float)zg_geti(g, self, R_INITY);
+		float ox = a ? GET(a) : 0, oy = b ? GET(b) : 0;
+		zg_setf(g, self, R_XNPOS, ox + zg_getf(g, p, R_XNPOS) + ix);
+		zg_setf(g, self, R_YNPOS, oy + zg_getf(g, p, R_YNPOS) + iy);
+		zg_setf(g, self, R_XPOS, ox + zg_getf(g, p, R_XPOS) + ix);
+		zg_setf(g, self, R_YPOS, oy + zg_getf(g, p, R_YPOS) + iy);
+		zg_seti(g, self, R_RETVAL, zg_geti(g, p, R_STATE) == ZG_ACTIVE);
+		break;
+	}
+	case 188:       /* hit_particle_ref: there are no particles yet */
+		zg_seti(g, self, R_RETVAL, 0);
 		break;
 	case 20: {      /* call_script a (or var b), then carry on here */
 		int pc = zg_geti(g, self, R_PC);
@@ -213,8 +309,8 @@ static void execute(ZgGame *g, int self, int op, const int32_t *arg)
 		/* if: a ? (var b or c) -> line d; without d the answer is cRetVal */
 		float x = GET(a);
 		int yes;
-		if (op != 41 && op != 42 && x > -1e7f && x < 1e7f) {
-			/* != == >= <= compare in hundredths */
+		if (op != 41 && op != 42 && x > -4096.0f && x < 4096.0f) {
+			/* != == >= <= compare in hundredths, within +-4096 */
 			int l = (int)(x * 100.0), r = b ? (int)(GET(b) * 100.0) : c;
 			yes = op == 39 ? l != r : op == 40 ? l == r : op == 43 ? l >= r : l <= r;
 		} else {

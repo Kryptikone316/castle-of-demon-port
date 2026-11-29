@@ -110,6 +110,13 @@ int zg_animate(ZgGame *g, int obj)
 			zg_seti(g, obj, R_RETVAL, 0);
 		}
 	}
+	zg_show_frame(g, obj, frame);
+	return zg_geti(g, obj, R_RETVAL);
+}
+
+void zg_show_frame(ZgGame *g, int obj, int frame)
+{
+	int anm = zg_geti(g, obj, R_NOWANM);
 	zg_seti(g, obj, R_NOWFRM, frame);
 	int per_row = zg_geti(g, obj, R_PERROW);
 	if (per_row <= 0) per_row = 1;
@@ -121,10 +128,9 @@ int zg_animate(ZgGame *g, int obj)
 	zg_seti(g, obj, R_DRAWY1, y);
 	zg_seti(g, obj, R_DRAWY2, y + h);
 	zg_seti(g, obj, R_ANMCNT, zg_geti(g, obj, R_ANIMSP));
-	return zg_geti(g, obj, R_RETVAL);
 }
 
-static void move_by_add(ZgGame *g, int obj)
+void zg_move_by_add(ZgGame *g, int obj)
 {
 	zg_setf(g, obj, R_XNPOS, zg_getf(g, obj, R_XNPOS) + zg_getf(g, obj, R_XADD));
 	zg_seti(g, obj, R_XADDCP, zg_geti(g, obj, R_XADD));
@@ -145,7 +151,7 @@ static void act(ZgGame *g, int obj)
 	case ACT_SCRIPT_NOMOVE:
 		if (zg_geti(g, obj, R_SCRCNT) == 0) zg_init_pos(g, obj);
 		/* the movement is applied before the script runs */
-		if (action == ACT_SCRIPT && zg_geti(g, obj, R_STATE) == ZG_ACTIVE) move_by_add(g, obj);
+		if (action == ACT_SCRIPT && zg_geti(g, obj, R_STATE) == ZG_ACTIVE) zg_move_by_add(g, obj);
 		zg_run_script(g, obj, zg_geti(g, obj, R_SCRIPTID));
 		if (zg_geti(g, obj, R_STATE) == ZG_ACTIVE)
 			zg_seti(g, obj, R_SCRCNT, zg_geti(g, obj, R_SCRCNT) + 1);
@@ -158,7 +164,7 @@ static void act(ZgGame *g, int obj)
 			zg_seti(g, obj, R_ANMCNT, zg_geti(g, obj, R_ANIMSP));
 		}
 		if (zg_geti(g, obj, R_STATE) != ZG_SLEEP) {
-			move_by_add(g, obj);
+			zg_move_by_add(g, obj);
 			if (zg_animate(g, obj) == 0 && action == ACT_ANIM_SLEEP)
 				zg_seti(g, obj, R_STATE, ZG_SLEEP);
 		}
@@ -213,7 +219,26 @@ static void draw_char(ZgGame *g, int obj, Surface *dst)
 		}
 		break;
 	}
-	default:        /* normal; wave and number are not written yet */
+	case ZG_DRAW_NUMBER: {
+		/* variable l0, its last digit at the object, the rest to the left;
+		 * the digit pictures run 0123456789- along the image */
+		int cw = zg_geti(g, obj, R_WIDTH), ch = zg_geti(g, obj, R_HEIGHT);
+		int per_row = zg_geti(g, obj, R_PERROW), top = zg_geti(g, obj, R_SRCY);
+		int v = zg_geti(g, obj, R_L);
+		unsigned rest = v < 0 ? 0u - (unsigned)v : (unsigned)v;
+		if (per_row <= 0) per_row = 1;
+		int at = 0;
+		do {
+			int digit = (int)(rest % 10);
+			gfx_blit(dst, x - at * cw, y, img, (digit % per_row) * cw, top + (digit / per_row) * ch, cw, ch, 1);
+			rest /= 10;
+			at++;
+		} while (rest);
+		if (v < 0)
+			gfx_blit(dst, x - at * cw, y, img, (10 % per_row) * cw, top + (10 / per_row) * ch, cw, ch, 1);
+		break;
+	}
+	default:        /* normal; wave is not written yet */
 		gfx_blit(dst, x, y, img, sx, sy, w, h, 1);
 		break;
 	}
@@ -228,7 +253,45 @@ static float near_floor(float v)
 
 /* A character drawing event, after its own action: every active character of its
  * layer takes up its new position and is drawn, in id order. */
-static void draw_layer(ZgGame *g, int ev, Surface *dst)
+typedef struct {
+	Surface *dst;           /* NULL: this step's picture is not shown */
+	int cleared;
+	/* a full-screen backdrop waiting to be drawn together with the map above
+	 * it, so no pixel is written twice (measured faster on the device) */
+	Surface backdrop;
+	int has_backdrop;
+} Picture;
+
+static void settle(Picture *p)
+{
+	if (!p->dst) return;
+	if (p->has_backdrop) {
+		gfx_blit(p->dst, 0, 0, &p->backdrop, 0, 0, p->backdrop.w, p->backdrop.h, 0);
+		p->has_backdrop = 0;
+		p->cleared = 1;
+	} else if (!p->cleared) {
+		gfx_fill(p->dst, 0, 0, p->dst->w, p->dst->h, 0);
+		p->cleared = 1;
+	}
+}
+
+/* is this the first thing drawn, a plain 640x480 picture covering the screen? */
+static int as_backdrop(ZgGame *g, int c, Picture *p)
+{
+	int bmp = zg_geti(g, c, R_BMPID);
+	if (p->cleared || p->has_backdrop || zg_geti(g, c, R_DRAWFN) != ZG_DRAW_LAYER
+	    || bmp < 0 || bmp >= g->scene.nimages) return 0;
+	const Surface *img = &g->scene.image[bmp];
+	if ((int)zg_getf(g, c, R_XDWPOS) || (int)zg_getf(g, c, R_YDWPOS) || zg_geti(g, c, R_DRAWX1)
+	    || zg_geti(g, c, R_DRAWY1) || zg_geti(g, c, R_DRAWX2) != p->dst->w
+	    || zg_geti(g, c, R_DRAWY2) != p->dst->h || img->w != p->dst->w || img->h < p->dst->h) return 0;
+	p->backdrop = *img;
+	p->backdrop.h = p->dst->h;
+	p->has_backdrop = 1;
+	return 1;
+}
+
+static void draw_layer(ZgGame *g, int ev, Picture *p)
 {
 	const int layer = zg_geti(g, ev, R_LAYER);
 	const float ox = near_floor(zg_getf(g, ev, R_XNPOS)), oy = near_floor(zg_getf(g, ev, R_YNPOS));
@@ -243,7 +306,28 @@ static void draw_layer(ZgGame *g, int ev, Surface *dst)
 		if (y < 0) y -= 0.99f;
 		zg_setf(g, c, R_XDWPOS, x);
 		zg_setf(g, c, R_YDWPOS, y);
-		if (dst) draw_char(g, c, dst);
+		if (!p->dst || zg_geti(g, c, R_DRAWFN) == ZG_DRAW_NONE || as_backdrop(g, c, p)) continue;
+		settle(p);
+		draw_char(g, c, p->dst);
+	}
+}
+
+/* A map drawing event: its position is the part of the map on screen. */
+static void draw_map(ZgGame *g, int ev, Picture *p)
+{
+	const TileMap *m = zg_event_map(g, ev);
+	const int camx = (int)near_floor(zg_getf(g, ev, R_XNPOS));
+	const int camy = (int)near_floor(zg_getf(g, ev, R_YNPOS));
+	zg_seti(g, ev, R_XPOS, zg_geti(g, ev, R_XNPOS));
+	zg_seti(g, ev, R_YPOS, zg_geti(g, ev, R_YNPOS));
+	if (!p->dst || !m) return;
+	if (p->has_backdrop) {
+		gfx_scene_fast(p->dst, &p->backdrop, m, camx, camy);
+		p->has_backdrop = 0;
+		p->cleared = 1;
+	} else {
+		settle(p);
+		gfx_map_draw(p->dst, m, camx, camy);
 	}
 }
 
@@ -261,14 +345,18 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 	}
 	/* 2. the drawing events, in id order. Positions are taken up every step,
 	 * whether or not this step's picture is shown. */
-	if (dst) gfx_fill(dst, 0, 0, dst->w, dst->h, 0);
+	Picture picture = { dst, 0, { 0, 0, 0 }, 0 };
 	for (int e = 0; e < g->scene.ndraw && e < g->scene.total; e++) {
 		if (zg_geti(g, e, R_STATE) < ZG_SLEEP) continue;
 		g->current = e;
-		if (zg_geti(g, e, R_KIND) != ZG_KIND_CHARDRAW) continue;    /* map, particles: next */
+		const int kind = zg_geti(g, e, R_KIND);
+		if (kind != ZG_KIND_CHARDRAW && kind != ZG_KIND_MAPDRAW) continue;  /* particles: not yet */
 		act(g, e);
-		if (zg_geti(g, e, R_STATE) == ZG_ACTIVE) draw_layer(g, e, dst);
+		if (zg_geti(g, e, R_STATE) != ZG_ACTIVE) continue;
+		if (kind == ZG_KIND_CHARDRAW) draw_layer(g, e, &picture);
+		else draw_map(g, e, &picture);
 	}
+	settle(&picture);
 	g->steps++;
 	/* 3. a scene change takes effect once the frame is finished */
 	if (g->next_scene) {

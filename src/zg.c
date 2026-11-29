@@ -24,7 +24,7 @@ uint8_t *zg_evd_decode(const uint8_t *in, long len, long *outlen)
 }
 
 /* scene.scn: 32-bit count, then entries of 136 bytes: scene, kind, path[128]. */
-enum { RES_IMAGE = 100, RES_EVENTS = 600 };
+enum { RES_IMAGE = 100, RES_MAP = 500, RES_EVENTS = 600 };
 
 int zg_scene_load(ZgScene *s, int scene_id)
 {
@@ -43,6 +43,21 @@ int zg_scene_load(ZgScene *s, int scene_id)
 			if (s->nimages >= ZG_MAX_IMAGES || data_load_image(path, &s->image[s->nimages], 1))
 				goto fail;
 			s->nimages++;
+		} else if (kind == RES_MAP) {
+			long len;
+			uint8_t *file = data_load(path, &len);
+			if (!file) goto fail;
+			/* the fourth header word is the image (in scene order) with the tiles */
+			int art = len >= 32 ? zg_int(file, 12) : -1;
+			TileMap *m = malloc(sizeof(*m));
+			if (s->nmaps >= ZG_MAX_MAPS || !m || art < 0 || art >= s->nimages
+			    || gfx_map_init(m, file, len, &s->image[art])) {
+				free(m);
+				free(file);
+				goto fail;
+			}
+			s->mapfile[s->nmaps] = file;
+			s->map[s->nmaps++] = m;
 		} else if (kind == RES_EVENTS && !s->file) {
 			long len, outlen;
 			uint8_t *evd = data_load(path, &len);
@@ -70,6 +85,10 @@ fail:
 void zg_scene_free(ZgScene *s)
 {
 	for (int i = 0; i < s->nimages; i++) free(s->image[i].px);
+	for (int i = 0; i < s->nmaps; i++) {
+		free(s->map[i]);
+		free(s->mapfile[i]);
+	}
 	free(s->file);
 	memset(s, 0, sizeof(*s));
 }

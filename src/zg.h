@@ -12,6 +12,7 @@
 
 #define ZG_RECORD 1032
 #define ZG_MAX_IMAGES 32
+#define ZG_MAX_MAPS 4
 
 /* byte offsets in a record (all 32-bit little-endian) */
 enum {
@@ -60,6 +61,9 @@ typedef struct {
 	uint8_t *rec;                                /* first record */
 	int nimages;
 	Surface image[ZG_MAX_IMAGES];
+	int nmaps;
+	uint8_t *mapfile[ZG_MAX_MAPS];  /* tiles can be changed while playing */
+	TileMap *map[ZG_MAX_MAPS];
 } ZgScene;
 
 static inline int32_t zg_int(const uint8_t *r, int off)

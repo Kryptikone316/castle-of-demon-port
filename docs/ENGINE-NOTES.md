@@ -47,6 +47,23 @@ The animation data event holds, from byte 0x14, the last frame number of each pa
 Frames sit `perrow` (record 0xc8) to a row of the image. cRetVal becomes 0 when a pattern starts
 over.
 
+## Collision and movement commands (see `src/collision.c`, `src/vm.c`)
+- Boxes are the hit rectangle at the next position (cXnpos) or the last drawn one (cXpos).
+  Which side was met is always judged from the last positions.
+- `hit_evt`: rectangle test with a 0.99 pixel margin.
+- `hit_evt_act`: pushes self out with a 1 pixel gap. With several contacts only single sides
+  act, and only if the push goes the right way; with one contact, corners favour top, then bottom.
+- `map_hit_act`: a side counts when a solid tile now covered lay beyond that side before. Self is
+  put back against the tile it was in (0.5 pixel short on the right and bottom). For two sides
+  each edge is tried without the shared corner; a corner alone gives way on the slower axis.
+- `map_hit_slp`: slope y = a - n x inside one tile number, tested at the bottom centre; it only
+  lifts.
+- `yoko_move`: when slowing down, the speed may cross zero and be taken back again before it
+  settles. The knight's slide during an attack depends on it.
+- `get`: event 0 means the next event, below 0 the previous one.
+- The map header: width, height, tile size, tile image number, ... and the screen size in tiles.
+- Number drawing shows variable l0 right aligned at the object.
+
 ## Drawing methods used by the characters
 0 normal, 8 wave, 12 random line offset, 14 every other frame, 22 number, 40 none.
 

@@ -1,5 +1,6 @@
 import re,json,struct,collections,os
-S=os.environ.get('COD_RE') or os.path.join(os.path.dirname(os.path.abspath(globals().get('__file__','tools/x'))),'..','re')+os.sep
+# re/ next to tools/ (found from this file, or from the current folder when the code is pasted in)
+S=os.environ.get('COD_RE') or next((d for d in (os.path.join(os.path.dirname(os.path.abspath(globals().get('__file__','-'))),'..','re'),'re') if os.path.isdir(d)),'re')+os.sep
 L=open(S+'zg.asm').read().splitlines()
 def extract(lo,hi,base,end):
     regs={};tab={}

@@ -113,6 +113,33 @@ void gfx_scene_simple(Surface *dst, const Surface *back, const TileMap *m, int c
 		}
 }
 
+void gfx_map_draw(Surface *dst, const TileMap *m, int camx, int camy)
+{
+	for (int ty = camy >> 5; ty * 32 < camy + dst->h; ty++) {
+		const int top = ty * 32 - camy;
+		const int r0 = top < 0 ? -top : 0, r1 = top + 32 > dst->h ? dst->h - top : 32;
+		for (int tx = camx >> 5; tx * 32 < camx + dst->w; tx++) {
+			const Tile *t = &m->tiles[cell(m, tx, ty)];
+			if (t->kind == TILE_EMPTY) continue;
+			const int left = tx * 32 - camx;
+			const int c0 = left < 0 ? -left : 0, c1 = left + 32 > dst->w ? dst->w - left : 32;
+			for (int r = r0; r < r1; r++) {
+				uint16_t *d = dst->px + (size_t)(top + r) * dst->w + left;
+				if (t->kind == TILE_OPAQUE) {
+					memcpy(d + c0, t->row[r] + c0, (size_t)(c1 - c0) * 2);
+					continue;
+				}
+				for (int k = 0; k < t->nruns[r]; k++) {
+					int s = t->run[r][k][0], e = s + t->run[r][k][1];
+					if (s < c0) s = c0;
+					if (e > c1) e = c1;
+					if (e > s) memcpy(d + s, t->row[r] + s, (size_t)(e - s) * 2);
+				}
+			}
+		}
+	}
+}
+
 /* Copy n pixels. Both pointers are only 2-byte aligned. */
 static inline void copy16(uint16_t *d, const uint16_t *s, int n)
 {

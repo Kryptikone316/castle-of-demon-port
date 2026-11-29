@@ -40,6 +40,9 @@ void gfx_text(Surface *dst, int x, int y, int scale, uint16_t colour, const char
 /* 0 on success: the map must use 32-pixel tiles taken 16 to a row from `art`. */
 int  gfx_map_init(TileMap *m, const uint8_t *file, long size, const Surface *art);
 
+/* The tiles only, over what is already there. */
+void gfx_map_draw(Surface *dst, const TileMap *m, int camx, int camy);
+
 /* Draw the whole background, then every tile over it (the plain way). */
 void gfx_scene_simple(Surface *dst, const Surface *back, const TileMap *m, int camx, int camy);
 /* The same picture, writing each pixel once where possible: background pixels

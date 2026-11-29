@@ -12,13 +12,19 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Works | Not yet |
 |---|---|
 | Reading the game straight from its original ZIP archive | Sound output |
-| Startup logo, title screen, menu | Particles (the title's stars) |
-| The script commands those use | Stage maps in the engine, and the commands stages need |
-| | Saving and loading, options menu, languages |
+| Startup logo, title screen, menu | Particles (title stars, effects) |
+| Stage maps, the camera, the health display | Some commands enemies, signs and pausing use |
+| The knight: walking, jumping, attacking, collision with walls, floors and objects | Wave drawing; saving and loading; options menu; languages |
 
-The stages load but cannot be played yet. Compared with the original running under Wine, the
-steady startup logo is pixel-identical, and on the title screen the differences are the missing
-stars and the menu cursor, which is deliberately drawn half transparent (see below).
+It is not ready to play through. Compared with the original running under Wine, pictures of the
+steady logo, the opening of stage 1, walking, attacking and jumping are pixel-identical (all
+reproduced from scripted key presses, on the PC build and on the MIPS build under QEMU). On the
+title screen the differences are the missing stars and the menu cursor, which is deliberately
+drawn half transparent (see below).
+
+The original's readme says Shift jumps and Z attacks; its scripts do the opposite (Z jumps,
+Shift attacks and chooses in menus), and the port follows the scripts. On the handheld, A jumps
+and B attacks.
 
 The port draws 30 pictures a second and runs two of the game's 1/60 s steps in each, so the game
 keeps its original speed. Things the original shows only on every other frame are drawn half
@@ -32,13 +38,16 @@ transparent instead.
 The handheld build needs a Codescape `mips-mti-linux-gnu` toolchain from Buildroot with a glibc
 sysroot; point `SF3500_TC` at its `host` folder. It links only libc, libm, libdl and libpthread.
 
+`tools/test.sh` plays scripted key presses and saves pictures; `tools/fuzz.sh` plays every scene
+with random keys under AddressSanitizer. Both take the game archive from `COD_ZIP` or `gamedata/`.
+
 Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder>`.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/` | engine (`engine.c`, `vm.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`) |
+| `src/` | engine (`engine.c`, `vm.c`, `collision.c`), data loading (`data.c`, `zg.c`), drawing (`gfx.c`) |
 | `src/PHL.h`, `src/sf3500/`, `src/host/` | platform layer, laid out like the Hydra Castle Labyrinth port |
 | `src/speedtest.c`, `src/ratelab.c` | device tests used to choose the picture rate |
 | `tools/` | test runners, picture comparison and research scripts |
