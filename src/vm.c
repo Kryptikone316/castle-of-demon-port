@@ -1,0 +1,290 @@
+/* Script variables and commands. Numbers and names are ZGE's: a command's
+ * number is its line in ZGE's command list; behaviour is as read from zg.exe
+ * 1.6.3. A script is up to 50 lines of (command, a, b, c, d). */
+#include "engine.h"
+
+#include <stdio.h>
+
+/* ------------------------------------------------------------ variables */
+
+typedef struct { uint16_t off; uint8_t flt; } Field;
+
+/* built-in per-object variables 1..68: record offset, and float or integer */
+static const Field fields[69] = {
+	[1] = {R_RETVAL, 0}, [2] = {R_ANMCNT, 0}, [3] = {0x128, 0}, [4] = {R_NOWFLG, 0},
+	[5] = {R_HITEVT, 0}, [6] = {R_SCRCNT, 0},
+	[10] = {R_XPOS, 1}, [11] = {R_YPOS, 1}, [12] = {R_ZPOS, 1},
+	[13] = {R_XNPOS, 1}, [14] = {R_YNPOS, 1}, [15] = {R_ZNPOS, 1},
+	[16] = {R_SXSIZ, 0}, [17] = {R_SYSIZ, 0},
+	[18] = {R_XADD, 1}, [19] = {R_YADD, 1}, [20] = {R_ZADD, 1},
+	[21] = {R_NOWANM, 0}, [22] = {R_NOWFRM, 0}, [23] = {R_ANIMSP, 0}, [24] = {0x088, 0},
+	[25] = {0x08c, 0}, [26] = {0x090, 0}, [27] = {0x094, 0}, [28] = {0x098, 0},
+	[29] = {0x09c, 0}, [30] = {0x0a0, 0}, [31] = {0x0a4, 0}, [32] = {0x0a8, 0},
+	[33] = {0x0ac, 0}, [34] = {0x0b0, 0}, [35] = {R_GAPSZ, 0}, [36] = {R_BLEND, 0},
+	[37] = {R_ZOOM, 1}, [38] = {R_XADDCP, 1}, [39] = {R_YADDCP, 1},
+	[40] = {R_XDWPOS, 1}, [41] = {R_YDWPOS, 1}, [42] = {R_DRAWFN, 0},
+	[43] = {0x134, 0}, [44] = {0x138, 0}, [45] = {0x13c, 0}, [46] = {0x140, 0},
+	[53] = {0x018, 0}, [54] = {0x01c, 1}, [56] = {R_LAYER, 0}, [57] = {R_BMPID, 0},
+	[58] = {0x028, 0}, [59] = {R_PARENT, 0}, [60] = {0x010, 0},
+	[61] = {R_DRAWX1, 0}, [62] = {R_DRAWY1, 0}, [63] = {R_DRAWX2, 0}, [64] = {R_DRAWY2, 0},
+	[65] = {0x040, 0}, [66] = {R_INITX, 0}, [67] = {R_INITY, 0}, [68] = {R_ACTEVT, 0},
+};
+
+static unsigned key_bit(int var)
+{
+	/* 80..83 arrows (keyboard or pad), 85..88 buttons; 600.. keyboard only,
+	 * which on the handheld is the same thing */
+	switch (var >= 600 ? var - 520 : var) {
+	case 80: return K_UP;
+	case 81: return K_RIGHT;
+	case 82: return K_DOWN;
+	case 83: return K_LEFT;
+	case 84: return K_B1;           /* Space: this game's decide/jump too */
+	case 85: return K_B1;
+	case 86: return K_B2;
+	case 87: return K_B3;
+	case 88: return K_B4;
+	default: return 0;
+	}
+}
+
+float zg_var_get(ZgGame *g, int obj, int var)
+{
+	if (var >= 100 && var < 164) return (float)zg_geti(g, obj, R_B + (var - 100) * 4);
+	if (var >= 200 && var < 264) return (float)zg_geti(g, obj, R_I + (var - 200) * 4);
+	if (var >= 300 && var < 332) return (float)zg_geti(g, obj, R_L + (var - 300) * 4);
+	if (var >= 400 && var < 412) return zg_getf(g, obj, R_F + (var - 400) * 4);
+	if (var >= 500 && var < 600) return (float)g->global[var - 500];
+	if (var >= 1 && var <= 68 && fields[var].off)
+		return fields[var].flt ? zg_getf(g, obj, fields[var].off) : (float)zg_geti(g, obj, fields[var].off);
+	switch (var) {
+	case 7:  return (float)(g->steps & 1);                          /* dHalfAB */
+	case 8:  return (float)zg_geti(g, g->current, R_STATE);         /* cNowSt */
+	case 9:  return (float)g->current;                              /* cEvtID */
+	case 47: return (float)zg_geti(g, obj, R_CENTX) + zg_getf(g, obj, R_XPOS);
+	case 48: return (float)zg_geti(g, obj, R_CENTY) + zg_getf(g, obj, R_YPOS);
+	case 49: return (float)zg_geti(g, obj, R_CENTX) + zg_getf(g, obj, R_XNPOS);
+	case 50: return (float)zg_geti(g, obj, R_CENTY) + zg_getf(g, obj, R_YNPOS);
+	case 51: return (float)zg_geti(g, obj, R_CENTX) + zg_getf(g, obj, R_XDWPOS);
+	case 52: return (float)zg_geti(g, obj, R_CENTY) + zg_getf(g, obj, R_YDWPOS);
+	case 55: return (float)(zg_geti(g, obj, R_PARENT) + g->current); /* cParID */
+	case 94: return (float)g->scene.id;                             /* sScene */
+	}
+	unsigned bit = key_bit(var);
+	if (bit) return (g->keys & bit) ? 1.0f : 0.0f;
+	return 0.0f;        /* mouse, frame-skip and load flags: not used here */
+}
+
+void zg_var_set(ZgGame *g, int obj, int var, float v)
+{
+	/* integer variables truncate toward zero, as in the original */
+	int32_t n = (int32_t)v;
+	if (var >= 100 && var < 164) { zg_seti(g, obj, R_B + (var - 100) * 4, n); return; }
+	if (var >= 200 && var < 264) { zg_seti(g, obj, R_I + (var - 200) * 4, n); return; }
+	if (var >= 300 && var < 332) { zg_seti(g, obj, R_L + (var - 300) * 4, n); return; }
+	if (var >= 400 && var < 412) { zg_setf(g, obj, R_F + (var - 400) * 4, v); return; }
+	if (var >= 500 && var < 600) { g->global[var - 500] = n; return; }
+	if (var >= 47 && var <= 50) { zg_seti(g, obj, (var & 1) ? R_CENTX : R_CENTY, n); return; }
+	if (var >= 1 && var <= 68 && fields[var].off) {
+		if (fields[var].flt) zg_setf(g, obj, fields[var].off, v);
+		else zg_seti(g, obj, fields[var].off, n);
+	}
+}
+
+/* ------------------------------------------------------------- commands */
+
+static int event_ok(const ZgGame *g, int id) { return id >= 0 && id < g->scene.total; }
+
+static void audio_event(ZgGame *g, int kind, int id, int loop)
+{
+	if (g->naudio < 32) {
+		g->audio[g->naudio].kind = kind;
+		g->audio[g->naudio].id = id;
+		g->audio[g->naudio].loop = loop;
+		g->naudio++;
+	}
+}
+
+/* kill / sleep / active share their shape */
+static void set_state(ZgGame *g, int self, int target, int state, int reset)
+{
+	if (!event_ok(g, target) || zg_geti(g, target, R_STATE) == state) return;
+	zg_seti(g, target, R_STATE, state);
+	int kind = zg_geti(g, target, R_KIND);
+	if (kind == ZG_KIND_PARTICLEDRAW) {
+		if (reset) zg_seti(g, target, R_PARTICLE_RESET, 0);
+		return;
+	}
+	if (kind != ZG_KIND_CHAR && kind != ZG_KIND_CHARDRAW && kind != ZG_KIND_MAPDRAW) return;
+	if (state == ZG_ACTIVE) {
+		if (target != self) zg_seti(g, target, R_ACTEVT, self);
+		if (reset) zg_init_pos(g, target);
+	} else {
+		if (state == ZG_DEAD) zg_seti(g, target, R_NOWFLG, 2);
+		if (reset) zg_seti(g, target, R_SCRCNT, 0);
+	}
+}
+
+static void execute(ZgGame *g, int self, int op, const int32_t *arg)
+{
+	const int a = arg[0], b = arg[1], c = arg[2], d = arg[3];
+#define GET(v)       zg_var_get(g, self, (v))
+#define SET(v, x)    zg_var_set(g, self, (v), (x))
+/* "a variable, or else this number" operands; numbers are stored x100 */
+#define NUMBER(n)    ((float)((n) * 0.01))
+#define VALUE(v, n)  ((v) ? GET(v) : NUMBER(n))
+#define INDEX(v, n)  ((v) ? (int)GET(v) : (n))
+#define JUMP(line)   zg_seti(g, self, R_PC, (line) - 1)   /* the loop adds 1 */
+
+	switch (op) {
+	case 1:         /* skip_slp: asleep -> stop; first run -> line a, later -> line b */
+		if (zg_geti(g, self, R_STATE) == ZG_SLEEP) {
+			zg_seti(g, self, R_PC, ZG_SCRIPT_LINES);
+		} else if (zg_geti(g, self, R_NOWFLG) == 0) {
+			if (a) JUMP(a);
+			zg_seti(g, self, R_NOWFLG, 1);
+		} else if (b) {
+			JUMP(b);
+		}
+		break;
+	case 2:         /* play_audio a (or var b), looping if c */
+		audio_event(g, AUDIO_MUSIC, INDEX(b, a), c);
+		break;
+	case 3:         /* stop_audio */
+		audio_event(g, AUDIO_STOP_MUSIC, INDEX(b, a), 0);
+		break;
+	case 4:         /* then: var a non-zero -> line b, else line c (0: next) */
+		if (GET(a) != 0.0f) JUMP(b);
+		else if (c) JUMP(c);
+		break;
+	case 5:         /* goto */
+		JUMP(INDEX(b, a));
+		break;
+	case 6: {       /* let a = var b or c, in event d (0: this one) */
+		float v = VALUE(b, c);
+		if (!d) SET(a, v);
+		else if (event_ok(g, d)) zg_var_set(g, d, a, v);
+		break;
+	}
+	case 8:         /* break */
+		zg_seti(g, self, R_PC, ZG_SCRIPT_LINES);
+		break;
+	case 9: case 10: case 11: {     /* kill, sleep, active: event a or var c; b resets */
+		int target = INDEX(c, a);
+		if (!target) target = self;
+		set_state(g, self, target, op == 9 ? ZG_DEAD : op == 10 ? ZG_SLEEP : ZG_ACTIVE, b);
+		break;
+	}
+	case 13:        /* play_sound */
+		audio_event(g, AUDIO_SFX, INDEX(b, a), c);
+		break;
+	case 14:        /* add: a += var b or c; result into d if given */
+		SET(d ? d : a, GET(a) + VALUE(b, c));
+		break;
+	case 17:        /* init_pos */
+		zg_init_pos(g, self);
+		break;
+	case 20: {      /* call_script a (or var b), then carry on here */
+		int pc = zg_geti(g, self, R_PC);
+		zg_run_script(g, self, INDEX(b, a));
+		zg_seti(g, self, R_PC, pc);
+		break;
+	}
+	case 26: case 33: {     /* add_lim / dec_lim: limit d below zero changes its side */
+		float amount = VALUE(b, c), limit = NUMBER(d);
+		float v = GET(a) + (op == 26 ? amount : -amount);
+		int upper = op == 26 ? !(limit < 0) : limit < 0;
+		if (upper ? v > limit : v < limit) v = limit;
+		SET(a, v);
+		break;
+	}
+	case 32:        /* dec */
+		SET(d ? d : a, GET(a) - VALUE(b, c));
+		break;
+	case 36: {      /* scene: change after this frame */
+		int s = INDEX(b, a);
+		if (s > 0) g->next_scene = s;
+		break;
+	}
+	case 37:        /* game_end */
+		g->quit = 1;
+		break;
+	case 39: case 40: case 41: case 42: case 43: case 44: {
+		/* if: a ? (var b or c) -> line d; without d the answer is cRetVal */
+		float x = GET(a);
+		int yes;
+		if (op != 41 && op != 42 && x > -1e7f && x < 1e7f) {
+			/* != == >= <= compare in hundredths */
+			int l = (int)(x * 100.0), r = b ? (int)(GET(b) * 100.0) : c;
+			yes = op == 39 ? l != r : op == 40 ? l == r : op == 43 ? l >= r : l <= r;
+		} else {
+			float y = VALUE(b, c);
+			yes = op == 39 ? x != y : op == 40 ? x == y : op == 41 ? x > y :
+			      op == 42 ? x < y : op == 43 ? x >= y : x <= y;
+		}
+		if (yes) {
+			if (d) JUMP(d);
+			else zg_seti(g, self, R_RETVAL, 1);
+		} else if (!d) {
+			zg_seti(g, self, R_RETVAL, 0);
+		}
+		break;
+	}
+	case 80:        /* anim_loop */
+		zg_seti(g, self, R_RETVAL, 0);
+		if (zg_geti(g, self, R_ANIMID) && zg_geti(g, self, R_STATE) != ZG_SLEEP)
+			zg_animate(g, self);
+		break;
+	case 107:       /* key_input_chk: did the set of held keys change? */
+		zg_seti(g, self, R_RETVAL, 0);
+		if (g->keys != g->key_mask_seen) {
+			zg_seti(g, self, R_RETVAL, 1);
+			g->key_mask_seen = g->keys;
+		}
+		break;
+	case 108:       /* any_key_input */
+		zg_seti(g, self, R_RETVAL, 0);
+		if (g->keys) {
+			zg_seti(g, self, R_RETVAL, 1);
+			g->key_mask_seen = g->keys;
+		}
+		break;
+	default:        /* not written yet: say so once, carry on */
+		if (op > 0 && op < 256 && !g->seen_unknown[op]) {
+			g->seen_unknown[op] = 1;
+			fprintf(stderr, "script: command %d not implemented yet (scene %d, object %d: %d %d %d %d)\n",
+			        op, g->scene.id, self, a, b, c, d);
+		}
+		break;
+	}
+#undef GET
+#undef SET
+#undef NUMBER
+#undef VALUE
+#undef INDEX
+#undef JUMP
+}
+
+void zg_run_script(ZgGame *g, int obj, int script)
+{
+	static int depth;
+	if (!event_ok(g, script) || depth >= 8) return;
+	const int32_t *line = g->obj[script] + 1;       /* after the state word */
+	depth++;
+	long guard = 0;
+	zg_seti(g, obj, R_PC, 0);
+	for (;;) {
+		int pc = zg_geti(g, obj, R_PC);
+		if (pc < 0 || pc >= ZG_SCRIPT_LINES) break;
+		const int32_t *ins = line + pc * 5;
+		if (ins[0]) execute(g, obj, ins[0], ins + 1);
+		pc = zg_geti(g, obj, R_PC) + 1;
+		zg_seti(g, obj, R_PC, pc);
+		if (pc >= ZG_SCRIPT_LINES) break;
+		if (++guard > 10000) {
+			fprintf(stderr, "script: %d seems to loop for ever (object %d)\n", script, obj);
+			break;
+		}
+	}
+	depth--;
+}

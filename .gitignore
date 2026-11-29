@@ -1,0 +1,16 @@
+# build output
+/build-*/
+__pycache__/
+
+# local only: disassembly of zg.exe and ZGE reference files. ZG-Editor may not be
+# redistributed (ZGE manual 1.5), so nothing from it is ever committed.
+/re/
+# local only: Wine prefix, copy of the game, screenshots of the game
+/wine/
+# game files are never part of the source repository
+/gamedata/
+*.zip
+
+# English translation of the game's messages: held back until its release is
+# decided (a translation is not covered by the game's distribution permission)
+/lang/
