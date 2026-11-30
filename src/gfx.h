@@ -34,6 +34,8 @@ typedef struct {
 } TileMap;
 
 void gfx_fill(Surface *dst, int x, int y, int w, int h, uint16_t colour);
+/* The w by h box at x,y (inside the picture) turned left to right in place. */
+void gfx_mirror(Surface *s, int x, int y, int w, int h);
 /* The whole picture toward white (level 1..31) or black (-1..-31). */
 void gfx_fade(Surface *dst, int level);
 void gfx_blit(Surface *dst, int dx, int dy, const Surface *src, int sx, int sy, int w, int h, int keyed);

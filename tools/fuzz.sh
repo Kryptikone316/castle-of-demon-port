@@ -14,9 +14,11 @@ int main(int argc, char **argv)
 {
 	static ZgGame g; static uint16_t px[640 * 480]; Surface s = { 640, 480, px };
 	const char *level = getenv("COD_LEVEL");        /* a rebuilt stage 1, if given */
-	if (data_open(argv[1]) || zg_game_start(&g, level ? 1 : atoi(argv[2]))) return 2;
-	if (level) {
+	if (data_open(argv[1]) || zg_game_start(&g, level || getenv("COD_MIRROR") ? 1 : atoi(argv[2]))) return 2;
+	const int mirror = getenv("COD_MIRROR") != NULL;
+	if (level || mirror) {
 		g.level = level;
+		g.mirror = mirror;
 		if (zg_change_scene(&g, atoi(argv[2]))) return 2;
 	}
 	g.save_dir = argv[5];
@@ -29,6 +31,7 @@ int main(int argc, char **argv)
 		if (!i) {
 			menu_init(&menu, 100);
 			menu.level = "levels/reimagined.lvl";   /* offered under User Stage */
+			menu.mirror = 1;
 		}
 		if (!menu_step(&menu, &g, keys, &for_game)) zg_game_step(&g, for_game, (i & 1) ? &s : NULL);
 		else g.naudio = 0;
@@ -41,8 +44,8 @@ int main(int argc, char **argv)
 C
 gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/level.c src/sound.c src/menu.c src/particle.c src/trig.c src/zg.c src/gfx.c src/data.c -lm -lpthread || exit 1
 SAVES=$(mktemp -d "$PWD/build-host/fuzz-saves.XXXXXX")
-# with COD_LEVEL set, only the stage it rebuilds
-SCENES="5 6 4 2 3 1"; [ -z "${COD_LEVEL:-}" ] || SCENES=5
+# with COD_LEVEL or COD_MIRROR set, only stage 1
+SCENES="5 6 4 2 3 1"; [ -z "${COD_LEVEL:-}${COD_MIRROR:-}" ] || SCENES=5
 for scene in $SCENES; do for seed in $(seq 1 ${2:-3}); do
   if build-host/fuzz "$ZIP" $scene $seed ${1:-6000} "$SAVES" > build-host/fuzz-$scene-$seed.log 2>&1; then echo "scene $scene seed $seed ok"
   else echo "scene $scene seed $seed FAILED:"; grep -m8 -E "ERROR|runtime error|#[0-9]" build-host/fuzz-$scene-$seed.log; fi

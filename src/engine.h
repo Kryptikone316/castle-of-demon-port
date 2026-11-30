@@ -36,6 +36,9 @@ typedef struct {
 } ZgMessage;
 enum { AUDIO_MUSIC, AUDIO_SFX, AUDIO_STOP_MUSIC, AUDIO_VOLUME };
 
+#define ZG_SHUT_W 200
+#define ZG_SHUT_H 150
+
 typedef struct {
 	ZgScene scene;
 	int32_t (*obj)[ZG_WORDS];       /* the records: the running objects */
@@ -53,6 +56,15 @@ typedef struct {
 	const char *save_dir;           /* NULL: the current folder */
 	const char *level;              /* a recipe (level.c) that rebuilds stage 1,
 	                                 * or NULL; set again after zg_game_start */
+	int mirror;                     /* stage 1 seen in a mirror, left for right;
+	                                 * set like level */
+	int hide_text;                  /* for tools: do not draw stage 1's layer of
+	                                 * words and numbers (it still runs) */
+	/* A rebuilt level's border squares that are no way into another area: set
+	 * by level.c. Anything that feels for solid ground feels it there; the
+	 * camera, which feels for the border tile itself, goes on as before. */
+	int shut_on;
+	unsigned char shut[ZG_SHUT_W * ZG_SHUT_H];
 	ZgMessage msg;
 	int quit;
 	long loads;                     /* scenes loaded, saves included */
@@ -79,6 +91,11 @@ int  zg_load(ZgGame *g, int slot);
 void zg_save_wait(void);                /* until a save is on the card */
 int  zg_save_exists(const ZgGame *g, int slot);
 int  zg_change_scene(ZgGame *g, int scene_id);
+/* Stage 1 is being played as its mirror image. */
+int  zg_mirrored(const ZgGame *g);
+/* Turns round the few pictures with lettering on them, in the loaded stage, so
+ * that they read rightly once the whole view is turned (done on loading). */
+void zg_mirror_lettering(ZgGame *g);
 void zg_audio(ZgGame *g, int kind, int id, int loop);
 
 /* message.c */

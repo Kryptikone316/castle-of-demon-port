@@ -18,7 +18,8 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Signs (Japanese; English if a translation file is present), saving, pause | |
 | Enemies, particles, the wave effect, screen fades | |
 | Sound: the game's effects and music (handheld build) | |
-| An Options entry (language, music volume) on the title and pause menus | |
+| An Options entry (language, music volume) on the title menu, and in the pause menu above Quit, in that menu's lettering | |
+| Stage 1 Mirrored (on the PC build) | Stage 1 Mirrored played by a person, and on the handheld |
 | Stage 1 Reimagined, an extra level of the port's own (on the PC build) | The extra level played by a person, and on the handheld |
 
 Every script command and variable the game uses is handled, except one that only tells the
@@ -47,6 +48,21 @@ The port draws 30 pictures a second and runs two of the game's 1/60 s steps in e
 keeps its original speed. Things the original shows only on every other frame are drawn half
 transparent instead.
 
+## Stage 1 Mirrored
+
+Also under **User Stage**: stage 1 as its own mirror image, east for west. It is stage 1 itself,
+run unchanged: the picture of the world is turned left for right before the words and numbers are
+drawn over it, and the left and right keys change places. So the map, the enemies, the jumps and
+the boss are exactly stage 1's. Writing stays readable: the on-screen text is not turned (the
+numbers over the knight's head move to the mirror's place), the few pictures with lettering are
+turned round beforehand, and the one sign that points to the boss has its arrow turned. It keeps
+its own saves (`mirror-save0.dat`) and offers **Continue Mirrored**.
+
+`tools/mirrorcheck.c` plays stage 1 and the mirrored stage side by side with the same presses
+(left and right changed over), moving the knight round the whole stage. In 180,000 steps the two
+games stayed the same to the byte, and the mirrored picture turned back matched stage 1's pixel
+for pixel (words left out of both).
+
 ## Stage 1 Reimagined
 
 An extra level for after the game: part stage 1 turned round or joined up differently, part new,
@@ -59,13 +75,21 @@ Stage.)
 
 The level is a recipe, `levels/reimagined.lvl`: which parts of your own copy of stage 1 go where,
 and the new parts as small drawings in the game's tile numbers. It holds none of the game's map.
-`src/level.c` builds the level as the stage loads, and refuses a recipe that leaves an opening
-the knight could fall out of the world through. The game looks for the file in `levels/` beside
-`lang/`; without it, User Stage is the game's own.
+`src/level.c` builds the level as the stage loads. Stage 1's areas are bordered by squares the
+camera stops at and the knight walks through; in a rebuilt level every such square that is not
+a way into another area counts as solid, so he cannot get inside a border. (An early version let
+him, and one could fall down inside a border to a passage with no way back.) The builder refuses
+a recipe with an opening in a floor or side that has nothing beyond it. The game looks for the
+recipe in `levels/` beside `lang/`; without it, User Stage does not offer this level.
 
-The checker below finds routes through it to all 11 signs, all 50 coins and the boss, replays
-the sign and boss routes with every object present (knight's damage off), and beats the boss.
-That shows it can be got through, not how hard it is to survive.
+The level can be walked both ways: from everywhere the knight can get to, he can go on to the
+boss and back to where he began, so any screen can be reached from any other. (Single drops
+inside the Maze are still one way; the Maze has a way back round.) The checker below finds this,
+and also routes to all the signs, coins and the boss, which it replays (signs and boss) with
+every object present and the knight's damage off. That shows it can be got through, not how hard
+it is to survive. (Standing right in a doorway between two screens, the knight is just off the view, as in stage 1;
+a step either way shows him.) Stage 1 itself, and so Stage 1 Mirrored, are left as the game made
+them: the same check finds one drop there with no way back, in the western caves.
 
 ## Building
 
@@ -79,11 +103,16 @@ sysroot; point `SF3500_TC` at its `host` folder. It links only libc, libm, libdl
 engine, replays them with every object present and only the knight's damage switched off, then
 fights the boss. As of this writing it reaches all 11 signs and the boss and arrives at the
 ending (about 6 minutes of game time). It says nothing about how hard the game is to survive.
+It also lists any place from which the knight cannot get on to the boss or back to the start
+(a trap, or a drop with no way back), and keeps the network of places it searched.
+`python3 tools/ways.py <folder> [recipe]` reads that and lists every part of the stage that can
+only be left one way.
 Build it like the test runner and run `reach <game.zip> 5 <folder>` (about 18 minutes on 8
 cores; add `replay` to replay saved routes). With `COD_LEVEL=<recipe>` it checks a rebuilt
-stage instead. For work on a recipe, `reach <game.zip> 5 <folder> areas` walks it one area at a
-time and says which join fails, and `REACH_PUT="x y"` tests the way back out of a dead end (see
-the comments in the file). Its boss fighter looks only a little way ahead; a lost fight is tried
+stage instead. For work on a recipe, `reach <game.zip> 5 <folder> region "x y" <area>...`
+explores a few areas from a square in about a minute (then `tools/ways.py`),
+`reach <game.zip> 5 <folder> areas` walks it area by area, asking of each pair the way back and
+on, and `REACH_PUT="x y"` tests the way out of a dead end (see the comments in the file). Its boss fighter looks only a little way ahead; a lost fight is tried
 again, up to five times.
 
 `tools/test.sh` plays scripted key presses and saves pictures; `tools/fuzz.sh` plays every scene

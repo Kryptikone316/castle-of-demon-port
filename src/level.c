@@ -18,8 +18,9 @@
  *                                 take has placed it already
  *   give SCRIPT X Y               put the next object not yet used that runs
  *                                 stage 1's script SCRIPT at X,Y
- * Objects not placed are taken out of the stage. A recipe that leaves a floor
- * or side open to nowhere, where the knight could get to it, is refused. */
+ * Objects not placed are taken out of the stage. Where the borders round the
+ * areas are no way through, they are shut; a recipe with an opening in a floor
+ * or side, within the knight's reach, with nothing beyond it, is refused. */
 #include "engine.h"
 
 #include <stdio.h>
@@ -28,7 +29,7 @@
 
 enum { MAP_W = 200, MAP_H = 150, BOUNDARY = 239 };
 enum { FIRST_PLACED = 150, LAST_PLACED = 709, POOL_FIRST = 550, POOL_LAST = 609,
-       CAMERA_FIRST = 150, CAMERA_LAST = 178, KNIGHT = 130 };
+       CAMERA_FIRST = 150, CAMERA_LAST = 178, KNIGHT = 130, VIEW = 3 };
 enum { GAS_RIGHT = 59, GAS_LEFT = 60 };
 #define MAX_AREAS 29
 
@@ -211,10 +212,32 @@ static void joined(const Build *b, int x, int y, uint8_t *mark)
 	}
 }
 
-/* Nothing but areas is there to stand on: an opening in an area's floor or
- * side that no other area lies behind would drop the knight out of the world.
- * (One in a roof does no harm: he comes down again.) */
-static void leaks(Build *b, int start_x, int start_y)
+/* The border squares round the areas can be walked through, and between two
+ * walls they run on unseen: stage 1 only lets the knight into one where an area
+ * leads into the next. In a rebuilt level every other border square is shut
+ * (it counts as ground), so that he can never get inside a border, to fall down
+ * the unseen gap there or out of the world. */
+static void shut_borders(Build *b)
+{
+	ZgGame *g = b->g;
+	for (int y = 0; y < MAP_H; y++)
+		for (int x = 0; x < MAP_W; x++) {
+			const int across = x > 0 && x < MAP_W - 1 && in_an_area(b, x - 1, y) && open_at(b, x - 1, y)
+			                   && in_an_area(b, x + 1, y) && open_at(b, x + 1, y);
+			const int upward = y > 0 && y < MAP_H - 1 && in_an_area(b, x, y - 1) && open_at(b, x, y - 1)
+			                   && in_an_area(b, x, y + 1) && open_at(b, x, y + 1);
+			g->shut[y * MAP_W + x] = b->cells[y * MAP_W + x] == BOUNDARY && !in_an_area(b, x, y)
+			                         && !across && !upward;
+		}
+	g->shut_on = 1;
+}
+
+/* A shut square is no good where it shows: at the side of an area a passage
+ * would seem to go on and not let the knight through, and under a floor he would
+ * stand on nothing. So an opening he could get to, in a side or a floor, with no
+ * open ground of an area beyond it, must be walled in the recipe. (In a roof it
+ * does no harm: he bumps his head and comes down.) */
+static void blind(Build *b, int start_x, int start_y)
 {
 	static uint8_t mark[MAP_W * MAP_H];
 	memset(mark, 0, sizeof(mark));
@@ -230,11 +253,12 @@ static void leaks(Build *b, int start_x, int start_y)
 				for (int x = x0; x <= x1; x++) {
 					const int dx = way[w].dx, dy = way[w].dy;
 					if ((dy && y != y1) || (dx < 0 && x != x0) || (dx > 0 && x != x1)) continue;
-					if (!mark[y * MAP_W + x] || !open_at(b, x + dx, y + dy) || in_an_area(b, x + 2 * dx, y + 2 * dy))
+					if (!mark[y * MAP_W + x] || !open_at(b, x + dx, y + dy)
+					    || (in_an_area(b, x + 2 * dx, y + 2 * dy) && open_at(b, x + 2 * dx, y + 2 * dy)))
 						continue;
-					if (found++ < 40)
-						fprintf(stderr, "level %s: area %d is open to nowhere in its %s at %d,%d\n", b->name, a + 1,
-						        way[w].side, x, y);
+					if (found++ < 200)
+						fprintf(stderr, "level %s: area %d has an opening with nothing beyond in its %s at %d,%d\n",
+						        b->name, a + 1, way[w].side, x, y);
 				}
 	}
 	b->bad += found;
@@ -316,6 +340,29 @@ static void run(Build *b, FILE *f)
 	if (drawing) complain(b, "a drawing without its end");
 }
 
+/* A stage opens with the view at the map's top left corner, for the one frame
+ * before it finds the knight, and whatever stands there comes to life. Stage 1
+ * has nothing there that matters; a rebuilt level may (the boss, whose waking
+ * puts his strength on screen). So the view begins where the knight is. */
+static void view_at_start(Build *b, int knight_x, int knight_y)
+{
+	const int tx = (knight_x + 16) >> 5, ty = (knight_y + 16) >> 5;
+	for (int a = 0; a < b->nareas; a++) {
+		const int *r = b->area[a];
+		if (tx < r[0] || ty < r[1] || tx >= r[0] + r[2] || ty >= r[1] + r[3]) continue;
+		int x = knight_x + 16 - 320, y = knight_y + 16 - 240;
+		const int x1 = (r[0] + r[2]) * 32 - 640, y1 = (r[1] + r[3]) * 32 - 480;
+		x = x < r[0] * 32 ? r[0] * 32 : x > x1 ? x1 : x;
+		y = y < r[1] * 32 ? r[1] * 32 : y > y1 ? y1 : y;
+		zg_setf(b->g, VIEW, R_XNPOS, (float)x);
+		zg_setf(b->g, VIEW, R_YNPOS, (float)y);
+		zg_setf(b->g, VIEW, R_XPOS, (float)x);
+		zg_setf(b->g, VIEW, R_YPOS, (float)y);
+		return;
+	}
+	complain(b, "the knight does not start in an area");
+}
+
 /* Rebuild the loaded stage 1 from the recipe in g->level. 0 on success. */
 int zg_level_apply(ZgGame *g)
 {
@@ -343,7 +390,9 @@ int zg_level_apply(ZgGame *g)
 	run(b, f);
 	fclose(f);
 	boundaries(b);
-	leaks(b, (zg_geti(g, KNIGHT, R_INITX) + 16) >> 5, (zg_geti(g, KNIGHT, R_INITY) + 16) >> 5);
+	shut_borders(b);
+	blind(b, (zg_geti(g, KNIGHT, R_INITX) + 16) >> 5, (zg_geti(g, KNIGHT, R_INITY) + 16) >> 5);
+	view_at_start(b, zg_geti(g, KNIGHT, R_INITX), zg_geti(g, KNIGHT, R_INITY));
 	if (getenv("COD_LEVEL_REPORT")) {       /* for writing recipes */
 		int count[256] = { 0 };
 		for (int e = FIRST_PLACED; e <= LAST_PLACED; e++)

@@ -57,6 +57,29 @@ static uint32_t le32(const uint8_t *p)
 
 /* As zg.exe does it (0x42ebd0): in five bits a colour, the level is added and
  * stops at 31, or taken away and stops at 0; 31 is plain white or black. */
+/* two 16-bit pixels at a time, which swapped as one word also change places */
+typedef uint32_t __attribute__((may_alias)) pair_t;
+
+void gfx_mirror(Surface *s, int x, int y, int w, int h)
+{
+	for (int j = 0; j < h; j++) {
+		uint16_t *l = s->px + (size_t)(y + j) * s->w + x, *r = l + w;
+		if (!(((uintptr_t)l | (uintptr_t)r) & 3)) {
+			for (; r - l >= 4; l += 2) {
+				r -= 2;
+				const uint32_t a = *(pair_t *)l, b = *(pair_t *)r;
+				*(pair_t *)l = (b >> 16) | (b << 16);
+				*(pair_t *)r = (a >> 16) | (a << 16);
+			}
+		}
+		while (r - l >= 2) {
+			const uint16_t a = *l;
+			*l++ = *--r;
+			*r = a;
+		}
+	}
+}
+
 void gfx_fade(Surface *dst, int level)
 {
 	if (level > 31) level = 31;

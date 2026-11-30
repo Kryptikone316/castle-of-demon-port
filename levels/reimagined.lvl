@@ -183,11 +183,12 @@ give 67 129 133
 give 48 146 124
 give 48 133 117
 
-# 5 -> 6: up out of the lake. A step, a slab in the air, and the shaft's floor
+# 5 -> 6: up out of the lake: one ledge under a hole in the shaft's floor. From
+# the ledge a full jump goes straight up through the border onto that floor
+# (nowhere on the way does the knight rest in the border, out of sight)
 fill  16 126  6 1  68
 fill  14 127  8 2  68
-fill  18 126  2 1  166
-fill  21 128  2 1  166
+fill  18 127  2 1  166
 
 # ------------------------------------------------ 6: Ember Shaft (new)
 fill   1  70 20 55  68
@@ -195,8 +196,7 @@ fill   1  70  1 55  185
 fill  20  70  1 55  185
 fill  20  85  1 2   68          # out, to the western caves
 fill   1  70 20 3   185
-fill   1 124 16 1  201         # floor, open over the way up
-# (the shaft floor stops short at x 16 so the knight can come up beside it)
+fill   1 124 17 1  201         # floor, with the hole over the way up
 fill   9 122  5 1   187
 fill   3 120  5 1   187
 fill   9 118  5 1   187
@@ -280,12 +280,14 @@ fill 153  84  1 1   220
 # the old way up is closed
 fill 187  68  3 1   160
 
-# 9 -> 10: up through the ice's roof into the violet pits
-fill 166  68  3 1   1
-fill 166  66  3 1   55
+# 9 -> 10: up through the ice's roof into the violet pits: from the ice step to
+# a ledge, and from that a full jump straight up through the border onto the
+# floor of the pits
+fill 166  68  4 1   1
+fill 166  66  1 1   160
+fill 167  66  2 1   55
 fill 169  70  2 1   220
-fill 166  68  1 1   166
-fill 168  66  1 1   166
+fill 167  69  2 1   166
 
 # 10 -> 11: out of the pits' west side into the peaks
 fill 157  61  2 3   55
@@ -375,3 +377,72 @@ give 80  86  61
 give 80  73  61
 give 47  93  47
 give 48 102  44
+
+# ------------------------------------------------ the saw blades' passage
+# stage 1 went on to the maze from the west caves by two ways that now face the
+# back of the ember shaft. Both are walled up, and a shaft with ledges, good
+# both ways, goes from the upper one down to the lower: the saw blades and the
+# painted room are a turning off the way, to go to and come back from
+fill  22 102  1 3  179
+fill  22 121  1 2  179
+fill  23 105  5 16  68
+fill  23 121  2 1  187
+fill  26 119  2 1  187
+fill  23 117  2 1  187
+fill  26 115  2 1  187
+fill  23 113  2 1  187
+fill  26 111  2 1  187
+fill  23 109  2 1  187
+fill  26 107  2 1  187
+
+# ------------------------------------------------ edges
+# where an area's side or floor was open with nothing past it
+fill  70 127  1 1  185          # the lake
+fill  22  85  1 1   68          # (the way out of the ember shaft, as tall on both hands)
+fill  69  95  1 2  179          # the maze, west
+fill 128  69  1 1  197          # the maze, east
+fill 128  73  1 1  197
+fill 128  77  1 1  197
+fill 128  79  1 3  197
+fill 128  83  1 3  197
+fill 128  87  1 3  197
+fill 128  91  1 3  197
+fill 128  95  1 3  197
+fill 116  66 13 1  187          # the foot of the peaks
+fill 130  66  2 1  187
+fill 144  66  2 1  187
+fill 114   1  1 8  187          # the peaks, west
+fill 114  28  1 1  187
+fill 112  10  1 1  160          # the hall, remembered
+fill  69   3  1 4  160          # the last gallery
+fill  69  22  1 3  160
+fill 112  18  1 8  179          # the cistern, east (its way in stays at rows 26-27)
+fill 112  28  1 34 179
+
+# ------------------------------------------------ ways back
+# (every part of the level can be walked both ways: tools/ways.py)
+# violet depths: since the chambers changed places, a step back up to the ledge
+fill  76 116  2 1  179
+# west caves: the chute down from the upper way, widened, with steps back up
+fill  64  79  1 4   68
+fill  62  86  2 1  187
+fill  65  84  2 1  187
+fill  64  82  1 1  187
+fill  65  80  1 1  187
+# west caves: the drop below that, and a step back
+fill  60  87  1 3   68
+fill  60  89  1 1  187
+# last gallery: the drop from the upper walk, widened, with steps back up
+fill  38   9  1 5   4
+fill  37  13  1 1  160
+fill  38  11  1 1  160
+# the maze: its drops all end on the bottom walk, which now has a way back up
+fill  95  86  2 3   1
+fill  95  95  1 1  166
+fill  96  93  1 1  166
+fill  94  91  1 1  166
+fill  96  89  1 1  166
+fill  94  87  1 1  166
+# ember lake: a coin hung where only a fall through the roof could reach it;
+# it is now over a ledge
+move 232  45 134

@@ -356,6 +356,11 @@ void zg_msg_show(ZgGame *g, int obj, int id, int state_var)
 	int state = (int)zg_var_get(g, obj, state_var);
 	if (state == MSG_RESET || !m->open || m->id != id || m->obj != obj || m->text_scene != g->scene.id) {
 		load_text(g);
+		if (zg_mirrored(g))     /* "the boss's room is that way" points the other way */
+			for (int i = 0; i < m->length; i++) {
+				if (m->text[i] == 0x2190) m->text[i] = 0x2192;
+				else if (m->text[i] == 0x2192) m->text[i] = 0x2190;
+			}
 		m->open = 1;
 		m->id = id;
 		m->obj = obj;

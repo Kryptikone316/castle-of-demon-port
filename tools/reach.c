@@ -226,9 +226,15 @@ static int found_action[128];
 /* a place one process came upon, and a target one first touched */
 typedef struct { uint64_t key; Node node; } Found;
 typedef struct { int target, node, action; } Reached;
+/* every move that ended standing, to a place new or not: for finding traps */
+typedef struct { int from; uint64_t to; } __attribute__((packed)) Move;
+static Move *moves;
+static size_t nmoves, moves_room;
+static uint64_t node_key[MAX_NODES];
+static int keep_moves;
 
 /* try every action from places first, first+every, ... below `end` */
-static void expand(int first, int end, int every, FILE *places, FILE *reached)
+static void expand(int first, int end, int every, FILE *places, FILE *reached, FILE *landed)
 {
 	static Found f;
 	for (int at = first; at < end; at += every) {
@@ -254,6 +260,10 @@ static void expand(int first, int end, int every, FILE *places, FILE *reached)
 					}
 			if (!stands) continue;
 			f.key = key_of();
+			if (landed) {
+				const Move m = { at, f.key };
+				fwrite(&m, sizeof(m), 1, landed);
+			}
 			if (!insert(f.key)) continue;
 			snapshot(&f.node, at, a);
 			fwrite(&f, sizeof(f), 1, places);
@@ -277,8 +287,11 @@ static int round_of_search(int from, int to, int jobs, const char *dir)
 		FILE *reached = fopen(path, "wb");
 		snprintf(path, sizeof(path), "%s/seen%d", dir, j);
 		FILE *seen = fopen(path, "wb");
-		if (!places || !reached || !seen) _exit(1);
-		expand(from + j, to, jobs, places, reached);
+		snprintf(path, sizeof(path), "%s/landed%d", dir, j);
+		FILE *landed = keep_moves ? fopen(path, "wb") : NULL;
+		if (!places || !reached || !seen || (keep_moves && !landed)) _exit(1);
+		expand(from + j, to, jobs, places, reached, landed);
+		if (landed && fclose(landed)) _exit(1);
 		fwrite(visited_tile, 1, sizeof(visited_tile), seen);
 		fwrite(coin_touched, 1, sizeof(coin_touched), seen);
 		_exit(fclose(places) || fclose(reached) || fclose(seen));
@@ -301,12 +314,28 @@ static int round_of_search(int from, int to, int jobs, const char *dir)
 			}
 		if (r) fclose(r);
 		remove(path);
+		if (keep_moves) {
+			snprintf(path, sizeof(path), "%s/landed%d", dir, j);
+			FILE *l = fopen(path, "rb");
+			Move m;
+			while (l && fread(&m, sizeof(m), 1, l) == 1) {
+				if (nmoves == moves_room) {
+					moves_room = moves_room ? moves_room * 2 : 1 << 20;
+					moves = realloc(moves, moves_room * sizeof(Move));
+					if (!moves) return -1;
+				}
+				moves[nmoves++] = m;
+			}
+			if (l) fclose(l);
+			remove(path);
+		}
 		snprintf(path, sizeof(path), "%s/places%d", dir, j);
 		FILE *p = fopen(path, "rb");
 		while (p && fread(&f, sizeof(f), 1, p) == 1) {
 			if (count >= MAX_NODES || !insert(f.key)) continue;
 			nodes[count] = malloc(sizeof(Node));
 			if (!nodes[count]) return -1;
+			node_key[count] = f.key;
 			*nodes[count++] = f.node;
 		}
 		if (p) fclose(p);
@@ -322,6 +351,237 @@ static int round_of_search(int from, int to, int jobs, const char *dir)
 		remove(path);
 	}
 	return 0;
+}
+
+/* ------------------------------------------------------------- traps */
+
+static int by_key(const void *a, const void *b)
+{
+	const uint64_t x = node_key[*(const int *)a], y = node_key[*(const int *)b];
+	return x < y ? -1 : x > y;
+}
+
+static int knight_tile(const Node *n, int *ty)
+{
+	int slot = 0;
+	for (int i = 0; i < NKEPT; i++)
+		if (kept[i] == KNIGHT) slot = i;
+	union { int32_t i; float f; } x = { n->rec[slot][R_XNPOS / 4] }, y = { n->rec[slot][R_YNPOS / 4] };
+	*ty = ((int)y.f + 16) >> 5;
+	return ((int)x.f + 16) >> 5;
+}
+
+/* The areas of the stage being searched, for saying where things are: a
+ * recipe's own, in its order, or stage 1's by their letters in route order. */
+typedef struct { int x, y, w, h; char name[20]; } Place;
+static Place places_of[32];
+static int nplaces;
+
+static void name_areas(const char *level)
+{
+	static const int stage1[][4] = { {1,78,42,15}, {44,54,30,39}, {75,44,32,49}, {108,44,20,49}, {48,94,87,23},
+		{1,94,46,55}, {48,118,68,31}, {117,118,39,31}, {157,118,42,31}, {136,44,20,73}, {157,78,42,39},
+		{157,1,42,76}, {136,1,20,42}, {75,1,60,28}, {44,1,30,52} };
+	nplaces = 0;
+	FILE *f = level ? fopen(level, "r") : NULL;
+	char text[256];
+	while (f && nplaces < 32 && fgets(text, sizeof(text), f)) {
+		Place *p = &places_of[nplaces];
+		if (sscanf(text, "area %d %d %d %d", &p->x, &p->y, &p->w, &p->h) != 4) continue;
+		snprintf(p->name, sizeof(p->name), "area %d", ++nplaces);
+	}
+	if (f) fclose(f);
+	if (level) return;
+	for (int i = 0; i < 15; i++) {
+		Place *p = &places_of[nplaces++];
+		p->x = stage1[i][0]; p->y = stage1[i][1]; p->w = stage1[i][2]; p->h = stage1[i][3];
+		snprintf(p->name, sizeof(p->name), "area %c", "ABCEFDGHIJKLMNO"[i]);
+	}
+}
+
+static const char *area_at(int x, int y)
+{
+	for (int i = 0; i < nplaces; i++)
+		if (x >= places_of[i].x && y >= places_of[i].y && x < places_of[i].x + places_of[i].w
+		    && y < places_of[i].y + places_of[i].h) return places_of[i].name;
+	return "a border";
+}
+
+/* The moves the search made, turned round: head[to] chains the places moved
+ * from. */
+static int *chain, *came_from, head[MAX_NODES];
+static int *move_to;            /* the place each kept move ends at */
+static size_t kept_count_of_moves;
+
+static int turn_moves_round(void)
+{
+	static int order[MAX_NODES];
+	for (int i = 0; i < count; i++) { order[i] = i; head[i] = -1; }
+	qsort(order, (size_t)count, sizeof(int), by_key);
+	chain = malloc(nmoves * sizeof(int));
+	came_from = malloc(nmoves * sizeof(int));
+	move_to = malloc(nmoves * sizeof(int));
+	if (!chain || !came_from || !move_to) return -1;
+	size_t used = 0;
+	for (size_t m = 0; m < nmoves; m++) {
+		int lo = 0, hi = count - 1, to = -1;
+		while (lo <= hi) {
+			const int mid = (lo + hi) / 2;
+			const uint64_t k = node_key[order[mid]];
+			if (k == moves[m].to) { to = order[mid]; break; }
+			if (k < moves[m].to) lo = mid + 1;
+			else hi = mid - 1;
+		}
+		if (to < 0 || to == moves[m].from) continue;
+		came_from[used] = moves[m].from;
+		move_to[used] = to;
+		chain[used] = head[to];
+		head[to] = (int)used++;
+	}
+	kept_count_of_moves = used;
+	return 0;
+}
+
+static char is_goal[MAX_NODES];
+
+/* the places within rx,ry squares of gx,gy are goals too */
+static void goals_by(int gx, int gy, int rx, int ry)
+{
+	for (int i = 0; i < count; i++) {
+		int ty;
+		const int tx = knight_tile(nodes[i], &ty);
+		if (abs(tx - gx) <= rx && abs(ty - gy) <= ry) is_goal[i] = 1;
+	}
+}
+
+/* From which places can the knight get, by some chain of moves, to a goal?
+ * Says which cannot, and where he steps from a place that can into one that
+ * cannot (a way with no way back). */
+static int which_can_reach(const char *goal, const char *dir, const char *file)
+{
+	static int stack[MAX_NODES];
+	static char can[MAX_NODES];
+	int top = 0, goals = 0;
+	memset(can, 0, sizeof(can));
+	for (int i = 0; i < count; i++)
+		if (is_goal[i]) { can[i] = 1; stack[top++] = i; goals++; }
+	memset(is_goal, 0, sizeof(is_goal));
+	while (top) {
+		const int at = stack[--top];
+		for (int e = head[at]; e >= 0; e = chain[e])
+			if (!can[came_from[e]]) { can[came_from[e]] = 1; stack[top++] = came_from[e]; }
+	}
+	static unsigned char stuck[200 * 200];
+	memset(stuck, 0, sizeof(stuck));
+	int cannot = 0, per[33] = { 0 };
+	for (int i = 0; i < count; i++) {
+		if (can[i]) continue;
+		int ty;
+		const int tx = knight_tile(nodes[i], &ty);
+		if (tx >= 0 && ty >= 0 && tx < 200 && ty < 200) stuck[ty * 200 + tx] = 1;
+		cannot++;
+		const char *name = area_at(tx, ty);
+		int a = 32;
+		for (int k = 0; k < nplaces; k++)
+			if (name == places_of[k].name) a = k;
+		per[a]++;
+	}
+	printf("can every place get %s? %d places are there; %d of %d places CANNOT\n", goal, goals, cannot, count);
+	for (int a = 0; a <= 32; a++)
+		if (per[a]) printf("    %s: %d places\n", a < nplaces ? places_of[a].name : "a border", per[a]);
+	/* the steps with no way back, one line for each pair of spots */
+	static struct { int fx, fy, tx, ty, n; } step[400];
+	int nsteps = 0;
+	for (size_t e = 0; e < kept_count_of_moves; e++) {
+		if (!can[came_from[e]] || can[move_to[e]]) continue;
+		int fy, ty;
+		const int fx = knight_tile(nodes[came_from[e]], &fy), tx = knight_tile(nodes[move_to[e]], &ty);
+		int k = 0;
+		while (k < nsteps && !(abs(step[k].fx - fx) <= 4 && abs(step[k].fy - fy) <= 4 && abs(step[k].tx - tx) <= 6
+		                       && abs(step[k].ty - ty) <= 6)) k++;
+		if (k == nsteps) {
+			if (nsteps == 400) continue;
+			step[k].fx = fx; step[k].fy = fy; step[k].tx = tx; step[k].ty = ty; step[k].n = 0;
+			nsteps++;
+		}
+		step[k].n++;
+	}
+	for (int k = 0; k < nsteps && k < 80; k++)
+		printf("    one way: from %d,%d (%s) to %d,%d (%s), %d moves\n", step[k].fx, step[k].fy,
+		       area_at(step[k].fx, step[k].fy), step[k].tx, step[k].ty, area_at(step[k].tx, step[k].ty), step[k].n);
+	if (nsteps > 80) printf("    ... and %d more such steps\n", nsteps - 80);
+	if (!file) return cannot;
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/%s", dir, file);
+	FILE *f = fopen(path, "wb");
+	if (f) { fwrite(stuck, 1, sizeof(stuck), f); fclose(f); }
+	return cannot;
+}
+
+/* The network itself, for tools/ways.py: where each place is (the knight's
+ * square), then every move from a place to a place. */
+static void keep_graph(const char *path)
+{
+	FILE *out = fopen(path, "wb");
+	if (!out) return;
+	const int32_t n = count, e = (int32_t)kept_count_of_moves;
+	fwrite(&n, 4, 1, out);
+	for (int i = 0; i < count; i++) {
+		int ty;
+		const int16_t at[2] = { (int16_t)knight_tile(nodes[i], &ty), (int16_t)ty };
+		fwrite(at, 2, 2, out);
+	}
+	fwrite(&e, 4, 1, out);
+	for (int32_t k = 0; k < e; k++) {
+		const int32_t m[2] = { came_from[k], move_to[k] };
+		fwrite(m, 4, 2, out);
+	}
+	fclose(out);
+}
+
+/* From every place, with the view given a moment to come to him: is the knight
+ * on the screen?  (One who stands in a border row is not.) */
+static void check_in_sight(void)
+{
+	enum { VIEW = 3, MOMENT = 120 };
+	int unseen = 0, said = 0;
+	static unsigned char at[200 * 200];
+	memset(at, 0, sizeof(at));
+	for (int i = 0; i < count; i++) {
+		restore(nodes[i]);
+		for (int k = 0; k < MOMENT; k++) zg_game_step(&g, 0, NULL);
+		const float kx = zg_getf(&g, KNIGHT, R_XNPOS) + 16, ky = zg_getf(&g, KNIGHT, R_YNPOS) + 16;
+		const float vx = zg_getf(&g, VIEW, R_XNPOS), vy = zg_getf(&g, VIEW, R_YNPOS);
+		if (kx >= vx && kx < vx + 640 && ky >= vy && ky < vy + 480) continue;
+		unseen++;
+		const int tx = (int)kx >> 5, ty = (int)ky >> 5;
+		if (tx >= 0 && ty >= 0 && tx < 200 && ty < 200 && !at[ty * 200 + tx] && said < 40) {
+			at[ty * 200 + tx] = 1;
+			said++;
+			printf("    out of sight at %d,%d (%s), view at %.1f,%.1f\n", tx, ty, area_at(tx, ty), vx / 32, vy / 32);
+		}
+	}
+	printf("can the knight be seen where he stands? from %d of %d places he is NOT on the screen\n", unseen, count);
+}
+
+/* Two questions of every place the search came to. On: can he still get to the
+ * boss? Back: can he still get to where the stage began? With both, he can get
+ * from anywhere to anywhere. (Places that look alike are taken as one, so a
+ * way that depends on fine detail can be misjudged; the search is the guide.)
+ * The places are also kept, so the questions can be asked again. */
+static void find_traps(int boss_x, int boss_y, const char *dir)
+{
+	if (turn_moves_round()) return;
+	int start_y;
+	const int start_x = knight_tile(nodes[0], &start_y);
+	char graph[1100];
+	snprintf(graph, sizeof(graph), "%s/graph.bin", dir);
+	keep_graph(graph);
+	check_in_sight();
+	goals_by(boss_x, boss_y, 8, 8);
+	which_can_reach("on to the boss", dir, "no-way-on.bin");
+	goals_by(start_x, start_y, 8, 4);
+	which_can_reach("back to the start", dir, "no-way-back.bin");
 }
 
 /* ------------------------------------------------------------- the game */
@@ -661,6 +921,7 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
 	const int jobs = cores > 1 ? (int)cores : 1;
 	const int ks = knight_slot();
+	name_areas(level);
 	/* every place the next area was entered at is carried on, so a first way
 	 * in that leads nowhere does not decide the matter */
 	enum { MOST_STARTS = 120, MOST_PLACES = 40000 };
@@ -697,6 +958,8 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 		const Node *from_set = side ? from_side : starts;
 		const int nfrom = side ? nside : nstarts;
 		memset(hkey, 0, sizeof(hkey));
+		nmoves = 0;
+		keep_moves = 1;
 		for (int i = 1; i < count; i++) free(nodes[i]);
 		count = 0;
 		for (int i = 0; i < nfrom; i++) {
@@ -704,7 +967,8 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 			*nodes[i] = from_set[i];
 			nodes[i]->parent = -1;
 			restore(nodes[i]);
-			insert(key_of());
+			node_key[i] = key_of();
+			insert(node_key[i]);
 			count = i + 1;
 		}
 		memset(visited_tile, 0, sizeof(visited_tile));
@@ -737,6 +1001,7 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 						arrived[narrived++] = *nodes[i];
 					}
 				}
+				node_key[kept_count] = node_key[i];
 				nodes[kept_count++] = nodes[i];
 			}
 			count = kept_count;
@@ -752,6 +1017,32 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 			break;
 		}
 		union { int32_t i; float f; } x = { arrived[0].rec[ks][R_XNPOS / 4] }, y = { arrived[0].rec[ks][R_YNPOS / 4] };
+		/* of all that was explored from the ways into a: can he get back
+		 * to one of them, and on into b? */
+		if (!turn_moves_round()) {
+			char what[80];
+			for (int i = 0; i < nfrom; i++) {
+				int ty;
+				const int tx = knight_tile(nodes[i], &ty);
+				goals_by(tx, ty, 3, 2);
+			}
+			char graph[1100];
+			snprintf(graph, sizeof(graph), "%s/graph-%d-%d.bin", dir, a + 1, b + 1);
+			keep_graph(graph);
+			snprintf(what, sizeof(what), "back to the way into area %d", a + 1);
+			which_can_reach(what, dir, NULL);
+			for (int i = 0; i < count; i++) {
+				int ty;
+				const int tx = knight_tile(nodes[i], &ty);
+				if (tx >= rect[b].x && ty >= rect[b].y && tx < rect[b].x + rect[b].w && ty < rect[b].y + rect[b].h)
+					is_goal[i] = 1;
+			}
+			snprintf(what, sizeof(what), "on into area %d", b + 1);
+			which_can_reach(what, dir, NULL);
+			free(chain);
+			free(came_from);
+			free(move_to);
+		}
 		printf("area %2d -> %2d: across (first at tile %d,%d; %d ways in; %d places, %lds)\n", a + 1,
 		       b + 1, ((int)x.f + 16) >> 5, ((int)y.f + 16) >> 5, narrived, searched, (long)(time(NULL) - began));
 		if (side) break;
@@ -761,6 +1052,69 @@ static int by_areas(const char *dir, const char *level, int links, int side_from
 		if (b + 1 == side_from) { memcpy(from_side, arrived, (size_t)narrived * sizeof(Node)); nside = narrived; }
 	}
 	return failed;
+}
+
+/* reach <zip> 5 <dir> region "x y" area [area ...]
+ * The knight set down on square x,y, everywhere he can go without leaving the
+ * listed areas of the recipe (and the borders round them), in a minute or two;
+ * the network goes to <dir>/graph.bin for tools/ways.py. For work on a recipe. */
+static int by_region(const char *dir, const char *level, const char *from_tile, int nwanted, char **wanted)
+{
+	int tile_x, tile_y;
+	if (!level || sscanf(from_tile, "%d %d", &tile_x, &tile_y) != 2) { fprintf(stderr, "region: COD_LEVEL and \"x y\"\n"); return 2; }
+	name_areas(level);
+	Place near[32];
+	int nnear = 0;
+	for (int i = 0; i < nwanted && nnear < 32; i++) {
+		const int a = atoi(wanted[i]) - 1;
+		if (a < 0 || a >= nplaces) return 2;
+		near[nnear] = places_of[a];
+		near[nnear].x--; near[nnear].y--; near[nnear].w += 2; near[nnear].h += 2;
+		nnear++;
+	}
+	int ks = 0;
+	for (int i = 0; i < NKEPT; i++)
+		if (kept[i] == KNIGHT) ks = i;
+	union { int32_t i; float f; } x, y;
+	x.f = (float)(tile_x * 32);
+	y.f = (float)(tile_y * 32);
+	nodes[0]->rec[ks][R_XNPOS / 4] = x.i;
+	nodes[0]->rec[ks][R_YNPOS / 4] = y.i;
+	restore(nodes[0]);
+	node_key[0] = key_of();
+	insert(node_key[0]);
+	count = 1;
+	keep_moves = 1;
+	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+	const int jobs = cores > 1 ? (int)cores : 1;
+	for (int from = 0; from < count; ) {
+		int to = count;
+		if (to - from > jobs * 40) to = from + jobs * 40;
+		const int before = count;
+		if (round_of_search(from, to, jobs, dir)) return 3;
+		from = to;
+		int held = before;
+		for (int i = before; i < count; i++) {
+			int ty;
+			const int tx = knight_tile(nodes[i], &ty);
+			int in = 0;
+			for (int k = 0; k < nnear; k++)
+				in |= tx >= near[k].x && ty >= near[k].y && tx < near[k].x + near[k].w && ty < near[k].y + near[k].h;
+			if (!in) { free(nodes[i]); continue; }
+			node_key[held] = node_key[i];
+			nodes[held++] = nodes[i];
+		}
+		count = held;
+	}
+	if (turn_moves_round()) return 3;
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/graph.bin", dir);
+	keep_graph(path);
+	printf("region: %d places\n", count);
+	snprintf(path, sizeof(path), "%s/visited.bin", dir);
+	FILE *f = fopen(path, "wb");
+	if (f) { fwrite(visited_tile, 1, sizeof(visited_tile), f); fclose(f); }
+	return 0;
 }
 
 int main(int argc, char **argv)
@@ -821,14 +1175,18 @@ int main(int argc, char **argv)
 
 	nodes[0] = malloc(sizeof(Node));
 	snapshot(nodes[0], -1, -1);
+	if (argc > 6 && !strcmp(argv[4], "region"))
+		return by_region(argv[3], getenv("COD_LEVEL"), argv[5], argc - 6, argv + 6);
 	if (argc > 4 && !strcmp(argv[4], "areas")) {
 		count = 1;
 		return by_areas(argv[3], getenv("COD_LEVEL"), argc > 5 ? atoi(argv[5]) : 13,
 		                argc > 7 ? atoi(argv[6]) : 11, argc > 7 ? atoi(argv[7]) : 15,
 		                argc > 8 ? atoi(argv[8]) : 1);
 	}
-	insert(key_of());
+	node_key[0] = key_of();
+	insert(node_key[0]);
 	count = 1;
+	keep_moves = 1;
 	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
 	const int jobs = cores > 1 ? (int)cores : 1;
 	const time_t began = time(NULL);
@@ -868,6 +1226,12 @@ int main(int argc, char **argv)
 	FILE *f = fopen(path, "wb");
 	if (f) { fwrite(visited_tile, 1, sizeof(visited_tile), f); fclose(f); }
 
+	for (int t = 0; t < ntargets; t++)
+		if (!strcmp(targets[t].name, "BOSS")) {
+			name_areas(getenv("COD_LEVEL"));
+			find_traps((int)(targets[t].x1 + targets[t].x2) >> 6, (int)(targets[t].y1 + targets[t].y2) >> 6, argv[3]);
+			break;
+		}
 	for (int t = 0; t < ntargets; t++)
 		if (targets[t].found) route_to(t);
 	if (save_routes(argv[3])) fprintf(stderr, "could not save the routes\n");

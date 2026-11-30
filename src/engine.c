@@ -8,7 +8,46 @@
 #include <string.h>
 
 enum { SCENE_STAGE1 = 5 };
+/* in stage 1: the layer drawn last, with all that is written over the view; and
+ * its one thing that follows the knight about, the numbers over its head */
+enum { LAYER_WORDS = 5, HEAD_NUMBERS_SCRIPT = 24 };
 enum { ACT_INIT = 0, ACT_SCRIPT = 1, ACT_SCRIPT_NOMOVE = 3, ACT_ANIM_SLEEP = 6, ACT_ANIM_LOOP = 8 };
+
+/* ------------------------------------------------------------- the mirror */
+
+/* Stage 1 Mirrored is stage 1 itself, run as it is: the picture of the world is
+ * turned left for right before the words are drawn over it, and the left and
+ * right keys change places. So it is the same game to the last step. */
+int zg_mirrored(const ZgGame *g) { return g->mirror && g->scene.id == SCENE_STAGE1; }
+
+static unsigned mirrored_keys(unsigned keys)
+{
+	return (keys & ~(unsigned)(K_LEFT | K_RIGHT)) | (keys & K_LEFT ? K_RIGHT : 0) | (keys & K_RIGHT ? K_LEFT : 0);
+}
+
+void zg_mirror_lettering(ZgGame *g)
+{
+	/* cells of 32x32 in the sprites' image, 8 to a row: the spinning coin's
+	 * seven faces, the block lettered PSX (four) and the wooden sign */
+	static const struct { int first, count; } lettered[] = { { 16, 7 }, { 48, 4 }, { 55, 1 } };
+	if (!g->scene.nimages) return;
+	Surface *art = &g->scene.image[0];
+	for (unsigned i = 0; i < sizeof(lettered) / sizeof(lettered[0]); i++)
+		for (int c = lettered[i].first; c < lettered[i].first + lettered[i].count; c++) {
+			const int x = c % 8 * 32, y = c / 8 * 32;
+			if (x + 32 <= art->w && y + 32 <= art->h) gfx_mirror(art, x, y, 32, 32);
+		}
+}
+
+/* Where to draw a number (its last digit goes at x, the rest leftward) so that
+ * it stands in the mirror's place and still reads from left to right. */
+static float mirrored_number_x(const ZgGame *g, int obj, float x, int screen_w)
+{
+	const int cw = zg_geti(g, obj, R_WIDTH), v = zg_geti(g, obj, R_L);
+	int more = v < 0;               /* digits (and a minus) before the last */
+	for (unsigned rest = v < 0 ? 0u - (unsigned)v : (unsigned)v; rest >= 10; rest /= 10) more++;
+	return (float)(screen_w - ((int)x + cw) + more * cw);
+}
 
 /* ------------------------------------------------------------- scenes */
 
@@ -37,10 +76,12 @@ static int load_scene(ZgGame *g, int id)
 	g->scene = next;
 	g->obj = obj;
 	g->loads++;
+	g->shut_on = 0;
 	if (g->level && id == SCENE_STAGE1 && zg_level_apply(g)) {
 		fprintf(stderr, "engine: the level in %s could not be built\n", g->level);
 		return -1;
 	}
+	if (zg_mirrored(g)) zg_mirror_lettering(g);
 	zg_particles_start(g);
 	zg_audio(g, AUDIO_STOP_MUSIC, 0, 0);    /* as the original does */
 	fprintf(stderr, "engine: scene %d (%d events) at step %ld\n", id, next.total, g->steps);
@@ -363,9 +404,15 @@ static void draw_layer(ZgGame *g, int ev, Picture *p)
 		if (y < 0) y -= 0.99f;
 		zg_setf(g, c, R_XDWPOS, x);
 		zg_setf(g, c, R_YDWPOS, y);
-		if (p->dst && zg_geti(g, c, R_DRAWFN) != ZG_DRAW_NONE && !as_backdrop(g, c, p)) {
+		if (p->dst && zg_geti(g, c, R_DRAWFN) != ZG_DRAW_NONE && !(g->hide_text && layer == LAYER_WORDS)
+		    && !as_backdrop(g, c, p)) {
 			settle(p);
+			const int moved = layer == LAYER_WORDS && zg_mirrored(g)
+			                  && zg_geti(g, c, R_SCRIPTID) == HEAD_NUMBERS_SCRIPT
+			                  && zg_geti(g, c, R_DRAWFN) == ZG_DRAW_NUMBER;
+			if (moved) zg_setf(g, c, R_XDWPOS, mirrored_number_x(g, c, x, p->dst->w));
 			zg_draw_char(g, c, p->dst);
+			if (moved) zg_setf(g, c, R_XDWPOS, x);
 		}
 		if (zg_geti(g, c, R_DRAWFN) == ZG_DRAW_WAVE) wave_advance(g, c);
 	}
@@ -394,7 +441,7 @@ static void draw_map(ZgGame *g, int ev, Picture *p)
 
 void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 {
-	g->keys = keys;
+	g->keys = zg_mirrored(g) ? mirrored_keys(keys) : keys;
 	g->naudio = 0;
 	/* 1. the characters act, asleep ones too */
 	for (int e = g->scene.charstart; e < g->scene.total; e++) {
@@ -405,6 +452,7 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 	/* 2. the drawing events, in id order. Positions are taken up every step,
 	 * whether or not this step's picture is shown. */
 	Picture picture = { dst, 0, { 0, 0, 0 }, 0 };
+	int to_turn = dst && zg_mirrored(g);    /* the world, not yet turned round */
 	for (int e = 0; e < g->scene.ndraw && e < g->scene.total; e++) {
 		if (zg_geti(g, e, R_STATE) < ZG_SLEEP) continue;
 		g->current = e;
@@ -418,12 +466,18 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst)
 			continue;
 		}
 		if (kind != ZG_KIND_CHARDRAW && kind != ZG_KIND_MAPDRAW) continue;
+		if (to_turn && kind == ZG_KIND_CHARDRAW && zg_geti(g, e, R_LAYER) == LAYER_WORDS) {
+			settle(&picture);
+			gfx_mirror(dst, 0, 0, dst->w, dst->h);
+			to_turn = 0;
+		}
 		act(g, e);
 		if (zg_geti(g, e, R_STATE) != ZG_ACTIVE) continue;
 		if (kind == ZG_KIND_CHARDRAW) draw_layer(g, e, &picture);
 		else draw_map(g, e, &picture);
 	}
 	settle(&picture);
+	if (to_turn) gfx_mirror(dst, 0, 0, dst->w, dst->h);
 	if (dst && g->fade) gfx_fade(dst, g->fade);
 	g->steps++;
 	/* 3. saving, loading and scene changes take effect once the frame is finished */

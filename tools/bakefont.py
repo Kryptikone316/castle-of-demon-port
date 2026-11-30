@@ -8,7 +8,7 @@ EXTRA='ABXYのボタンでジャンプ攻撃ポーズSTARTセーブ←→↑↓�
 # the port's options menu
 EXTRA+='オプション言語音楽戻る日本変更決定'
 # the port's list under User Stage
-EXTRA+='ユーザーステージデモ再構築版のつづきから'
+EXTRA+='ユーザーステージデモ再構築版のつづきから左右反転版'
 chars=set(range(32,127))|{ord(c) for c in EXTRA}
 cp932={}
 for f in glob.glob(os.path.join(sys.argv[1],'*','msg.txt')):

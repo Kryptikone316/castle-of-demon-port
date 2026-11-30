@@ -11,12 +11,15 @@
 #include <unistd.h>
 
 #define MAGIC "CODSAVE1"
+enum { SCENE_STAGE1 = 5 };
 
 static void save_path(const ZgGame *g, int slot, char *out, size_t n, const char *suffix)
 {
-	/* a rebuilt stage has its own saves: a save holds the map and where
-	 * everything stands, so it only fits the level it was made in */
-	snprintf(out, n, "%s/%ssave%d.dat%s", g->save_dir ? g->save_dir : ".", g->level ? "new-" : "", slot, suffix);
+	/* each of the port's stages has its own saves: a save holds the map and
+	 * where everything stands, so a rebuilt stage's only fits that level, and
+	 * the mirrored stage's would take the place of stage 1's */
+	const char *which = g->level ? "new-" : g->mirror ? "mirror-" : "";
+	snprintf(out, n, "%s/%ssave%d.dat%s", g->save_dir ? g->save_dir : ".", which, slot, suffix);
 }
 
 static int put32(FILE *f, int32_t v) { return fwrite(&v, 4, 1, f) == 1; }
@@ -132,6 +135,21 @@ int zg_save(ZgGame *g, int slot)
 	return 0;
 }
 
+/* A save from an earlier recipe: what the recipe has since put elsewhere goes
+ * to its new place (keeping its state: a coin once taken stays taken). */
+static void keep_places(const ZgGame *g, int32_t (*saved)[ZG_WORDS])
+{
+	for (int e = g->scene.charstart; e < g->scene.total; e++) {
+		if (zg_geti(g, e, R_KIND) != ZG_KIND_CHAR || saved[e][R_KIND / 4] != ZG_KIND_CHAR
+		    || zg_geti(g, e, R_STATE) < ZG_SLEEP) continue;
+		if (saved[e][R_INITX / 4] == g->obj[e][R_INITX / 4] && saved[e][R_INITY / 4] == g->obj[e][R_INITY / 4])
+			continue;
+		static const int place[] = { R_INITX, R_INITY, R_XPOS, R_YPOS, R_XNPOS, R_YNPOS };
+		for (unsigned i = 0; i < sizeof(place) / sizeof(place[0]); i++)
+			saved[e][place[i] / 4] = g->obj[e][place[i] / 4];
+	}
+}
+
 /* Returns 0 when the game now stands as saved; otherwise it is unchanged. */
 int zg_load(ZgGame *g, int slot)
 {
@@ -148,11 +166,23 @@ int zg_load(ZgGame *g, int slot)
 	ok = ok && obj && get_packed(f, obj, (long)total * ZG_RECORD);
 	if (ok && zg_change_scene(g, scene) != 0) ok = 0;
 	if (ok && g->scene.total == total) {
+		if (g->level && scene == SCENE_STAGE1) keep_places(g, (int32_t (*)[ZG_WORDS])obj);
 		memcpy(g->obj, obj, (size_t)total * ZG_RECORD);
 		memcpy(g->global, global, sizeof(global));
 		for (int i = 0; ok && i < g->scene.nmaps; i++) {
-			/* cells point into this scene's own copy of the map file */
-			ok = get_packed(f, (uint8_t *)g->scene.map[i]->cells, map_bytes(g->scene.map[i]));
+			/* cells point into this scene's own copy of the map file.
+			 * A rebuilt stage keeps the map just built from its recipe,
+			 * so that a save made with an earlier recipe does not bring
+			 * the old walls back. (In play stage 1 changes only the
+			 * pictured chains over its falling blades.) */
+			const long bytes = map_bytes(g->scene.map[i]);
+			if (g->level && scene == SCENE_STAGE1) {
+				uint8_t *past = malloc((size_t)bytes);
+				ok = past && get_packed(f, past, bytes);
+				free(past);
+			} else {
+				ok = get_packed(f, (uint8_t *)g->scene.map[i]->cells, bytes);
+			}
 		}
 		zg_particles_start(g);          /* particles are not saved */
 		g->msg.open = 0;

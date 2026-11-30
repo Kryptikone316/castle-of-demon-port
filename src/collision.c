@@ -179,7 +179,12 @@ int zg_map_hit(ZgGame *g, int self, int mapevent, int first_chip, int last_chip)
 	if (n.top < 0) n.top = 0;
 	if (n.right >= m->w) n.right = m->w - 1;
 	if (n.bottom >= m->h) n.bottom = m->h - 1;
-#define SOLID(tx, ty) (chip(m, (tx), (ty)) >= first_chip && chip(m, (tx), (ty)) <= last_chip)
+	/* a rebuilt level's shut border squares are ground to whatever feels for
+	 * ground (a range with plain stone, 160, in it) */
+	const int walls = g->shut_on && first_chip <= 160 && last_chip >= 160 && m == g->scene.map[0]
+	                  && m->w == ZG_SHUT_W && m->h == ZG_SHUT_H;
+#define SOLID(tx, ty) ((chip(m, (tx), (ty)) >= first_chip && chip(m, (tx), (ty)) <= last_chip) \
+                       || (walls && g->shut[(ty) * ZG_SHUT_W + (tx)]))
 
 	/* which sides: a solid tile now covered that was beyond that side before */
 	int met = 0;

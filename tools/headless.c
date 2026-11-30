@@ -3,9 +3,10 @@
  * shots: "step,step,..."          pictures saved as outdir/stepNNNNN.ppm
  * Prints scene changes, sound requests and, with watch="id:var,...", values.
  * COD_WAV=file writes the sound the game would make.
- * COD_MENU=1 adds the port's Options entry (off, so pictures can be compared
- * with the original's); with it, COD_LEVEL_FILE=recipe offers that level
- * under User Stage. COD_LEVEL=recipe rebuilds stage 1 from the start. */
+ * COD_MENU=1 adds the port's menus (off, so pictures can be compared with the
+ * original's); with it, COD_LEVEL_FILE=recipe offers that level under User
+ * Stage. COD_LEVEL=recipe rebuilds stage 1 from the start, and COD_MIRROR=1
+ * plays it mirrored (with COD_MENU, only until the title is reached). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,6 +52,7 @@ int main(int argc, char **argv)
 	g.lang_dir = getenv("COD_LANG_DIR") ? getenv("COD_LANG_DIR") : "lang";
 	g.save_dir = getenv("COD_SAVE_DIR") ? getenv("COD_SAVE_DIR") : argv[5];
 	g.level = getenv("COD_LEVEL");
+	g.mirror = getenv("COD_MIRROR") != NULL;
 	long steps = atol(argv[2]);
 	FILE *wav = NULL;
 	if (getenv("COD_WAV") && !sound_open() && (wav = fopen(getenv("COD_WAV"), "wb")) != NULL) {
@@ -68,6 +70,7 @@ int main(int argc, char **argv)
 			if (s == 1) {
 				menu_init(&menu, 100);
 				menu.level = getenv("COD_LEVEL_FILE");
+				menu.mirror = 1;
 			}
 			frozen = menu_step(&menu, &g, held, &for_game);
 			if (menu.open != 0 && menu.changed) {
