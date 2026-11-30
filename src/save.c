@@ -14,7 +14,9 @@
 
 static void save_path(const ZgGame *g, int slot, char *out, size_t n, const char *suffix)
 {
-	snprintf(out, n, "%s/save%d.dat%s", g->save_dir ? g->save_dir : ".", slot, suffix);
+	/* a rebuilt stage has its own saves: a save holds the map and where
+	 * everything stands, so it only fits the level it was made in */
+	snprintf(out, n, "%s/%ssave%d.dat%s", g->save_dir ? g->save_dir : ".", g->level ? "new-" : "", slot, suffix);
 }
 
 static int put32(FILE *f, int32_t v) { return fwrite(&v, 4, 1, f) == 1; }

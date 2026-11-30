@@ -49,6 +49,7 @@ int main(int argc, char **argv)
 	g.language = getenv("COD_LANG") && !strcmp(getenv("COD_LANG"), "jp") ? ZG_JAPANESE : ZG_ENGLISH;
 	g.lang_dir = getenv("COD_LANG_DIR") ? getenv("COD_LANG_DIR") : "lang";
 	g.save_dir = getenv("COD_SAVE_DIR") ? getenv("COD_SAVE_DIR") : argv[5];
+	g.level = getenv("COD_LEVEL");
 	long steps = atol(argv[2]);
 	FILE *wav = NULL;
 	if (getenv("COD_WAV") && !sound_open() && (wav = fopen(getenv("COD_WAV"), "wb")) != NULL) {

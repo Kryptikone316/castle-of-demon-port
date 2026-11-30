@@ -51,6 +51,8 @@ typedef struct {
 	int language;                   /* ZG_ENGLISH or ZG_JAPANESE */
 	const char *lang_dir;           /* where the port's translations are */
 	const char *save_dir;           /* NULL: the current folder */
+	const char *level;              /* a recipe (level.c) that rebuilds stage 1,
+	                                 * or NULL; set again after zg_game_start */
 	ZgMessage msg;
 	int quit;
 	long loads;                     /* scenes loaded, saves included */
@@ -98,6 +100,9 @@ void  zg_show_frame(ZgGame *g, int obj, int frame);
 /* a number from lo to hi, from the original's random numbers */
 float zg_random_between(ZgGame *g, float lo, float hi);
 void  zg_draw_char(ZgGame *g, int obj, Surface *dst);
+
+/* level.c */
+int zg_level_apply(ZgGame *g);
 
 /* particle.c */
 int  zg_particles_total(const ZgGame *g);       /* alive now, in all events */

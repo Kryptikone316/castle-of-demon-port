@@ -336,9 +336,11 @@ static void no_damage(void)
 
 static int start(int scene)
 {
-	if (zg_game_start(&g, scene)) return -1;
+	if (zg_game_start(&g, 1)) return -1;
 	g.lang_dir = NULL;
 	g.save_dir = "/nonexistent";
+	g.level = getenv("COD_LEVEL");          /* a rebuilt stage, if given */
+	if (zg_change_scene(&g, scene)) return -1;
 	no_damage();
 	return 0;
 }
@@ -465,6 +467,11 @@ static void fight(int boss)
 		                          [((int)(zg_getf(&g, KNIGHT, R_XNPOS) + 16) >> 5) & 511];
 		if (*o < 1000) (*o)++;
 		if (left < hp) memset(often, 0, sizeof(often));
+		if (getenv("REACH_FIGHT_LOG") && (decisions % 40 == 0 || left < hp))
+			printf("  fight %5.0f s: knight %d,%d  boss %d,%d state %d action %d strength %d\n",
+			       (g.steps - from) / 60.0, (int)zg_getf(&g, KNIGHT, R_XNPOS) >> 5, (int)zg_getf(&g, KNIGHT, R_YNPOS) >> 5,
+			       (int)zg_getf(&g, boss, R_XNPOS) >> 5, (int)zg_getf(&g, boss, R_YNPOS) >> 5,
+			       (int)zg_geti(&g, boss, R_STATE), (int)zg_geti(&g, boss, R_ACTION), left);
 		if (zg_geti(&g, boss, R_STATE) == ZG_DEAD) break;
 		if (since_hit > 1500) break;
 	}
@@ -572,6 +579,172 @@ static int load_routes(const char *dir)
 	return 0;
 }
 
+/* ------------------------------------------------- area by area (a recipe) */
+
+typedef struct { int x, y, w, h; } Rect;
+
+/* The ways into an area, kept on disk, so that after a change further on the
+ * walk can be taken up there. Only good while the areas before it are as
+ * they were. */
+static int keep_ways(const char *dir, const char *name, int area, const Node *set, int n)
+{
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/%s-%d.bin", dir, name, area);
+	FILE *f = fopen(path, "wb");
+	if (!f) return 0;
+	const int ok = fwrite(&n, sizeof(n), 1, f) == 1 && fwrite(set, sizeof(Node), (size_t)n, f) == (size_t)n;
+	return fclose(f) == 0 && ok;
+}
+
+static int load_ways(const char *dir, const char *name, int area, Node *set, int most)
+{
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/%s-%d.bin", dir, name, area);
+	FILE *f = fopen(path, "rb");
+	if (!f) return 0;
+	int n = 0;
+	if (fread(&n, sizeof(n), 1, f) != 1 || n < 1 || n > most || fread(set, sizeof(Node), (size_t)n, f) != (size_t)n)
+		n = 0;
+	fclose(f);
+	return n;
+}
+
+static int knight_in(const int32_t *knight, const Rect *r)
+{
+	union { int32_t i; float f; } x = { knight[R_XNPOS / 4] }, y = { knight[R_YNPOS / 4] };
+	const int tx = ((int)x.f + 16) >> 5, ty = ((int)y.f + 16) >> 5;
+	return tx >= r->x && ty >= r->y && tx < r->x + r->w && ty < r->y + r->h;
+}
+
+static int knight_slot(void)
+{
+	for (int i = 0; i < NKEPT; i++)
+		if (kept[i] == KNIGHT) return i;
+	return 0;
+}
+
+/* With a recipe, walk its areas in the order listed (the first `links`+1 of
+ * them), each time searching only this area and the next for a way across;
+ * quick, and it says which join fails. With a side area given as "A-B", also
+ * look for the way from area A to B.
+ *   reach <zip> 5 <dir> areas [links [sidefrom sideto [resume]]]
+ * and see REACH_PUT below. */
+static int by_areas(const char *dir, const char *level, int links, int side_from, int side_to, int resume)
+{
+	static Rect rect[32];
+	int n = 0;
+	char text[256];
+	FILE *f = level ? fopen(level, "r") : NULL;
+	if (!f) { fprintf(stderr, "give the recipe in COD_LEVEL\n"); return 2; }
+	while (n < 32 && fgets(text, sizeof(text), f))
+		if (sscanf(text, "area %d %d %d %d", &rect[n].x, &rect[n].y, &rect[n].w, &rect[n].h) == 4) n++;
+	fclose(f);
+	if (links >= n) links = n - 1;
+	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+	const int jobs = cores > 1 ? (int)cores : 1;
+	const int ks = knight_slot();
+	/* every place the next area was entered at is carried on, so a first way
+	 * in that leads nowhere does not decide the matter */
+	enum { MOST_STARTS = 120, MOST_PLACES = 40000 };
+	static Node starts[MOST_STARTS], from_side[MOST_STARTS];
+	static int spot[MOST_STARTS];
+	int nstarts = 1, nside = 0, failed = 0;
+	starts[0] = *nodes[0];
+	if (resume > 1) {
+		nstarts = load_ways(dir, "ways", resume, starts, MOST_STARTS);
+		if (!nstarts) { fprintf(stderr, "no kept ways into area %d in %s\n", resume, dir); return 2; }
+		if (side_from < resume) nside = load_ways(dir, "ways", side_from, from_side, MOST_STARTS);
+		else if (side_from == resume) { memcpy(from_side, starts, (size_t)nstarts * sizeof(Node)); nside = nstarts; }
+	}
+	/* REACH_PUT="x y": set the knight down on that tile and try only the side
+	 * walk from there (can one get back out of a dead end?) */
+	const char *put = getenv("REACH_PUT");
+	int tile_x, tile_y;
+	if (put && sscanf(put, "%d %d", &tile_x, &tile_y) == 2) {
+		union { int32_t i; float f; } x, y;
+		x.f = (float)(tile_x * 32);
+		y.f = (float)(tile_y * 32);
+		from_side[0] = starts[0];
+		from_side[0].rec[ks][R_XNPOS / 4] = x.i;
+		from_side[0].rec[ks][R_YNPOS / 4] = y.i;
+		nside = 1;
+		links = 0;
+	}
+	for (int step = resume > 1 ? resume - 1 : 0; step <= links && !failed; step++) {
+		const int side = step == links;         /* the side path comes last */
+		if (side && (!nside || side_to < 1 || side_to > n)) break;
+		const int a = side ? side_from - 1 : step, b = side ? side_to - 1 : step + 1;
+		const Rect near_a = { rect[a].x - 1, rect[a].y - 1, rect[a].w + 2, rect[a].h + 2 };
+		const Rect near_b = { rect[b].x - 1, rect[b].y - 1, rect[b].w + 2, rect[b].h + 2 };
+		const Node *from_set = side ? from_side : starts;
+		const int nfrom = side ? nside : nstarts;
+		memset(hkey, 0, sizeof(hkey));
+		for (int i = 1; i < count; i++) free(nodes[i]);
+		count = 0;
+		for (int i = 0; i < nfrom; i++) {
+			if (i) nodes[i] = malloc(sizeof(Node));
+			*nodes[i] = from_set[i];
+			nodes[i]->parent = -1;
+			restore(nodes[i]);
+			insert(key_of());
+			count = i + 1;
+		}
+		memset(visited_tile, 0, sizeof(visited_tile));
+		static Node arrived[MOST_STARTS];
+		int narrived = 0, searched = 0;
+		const time_t began = time(NULL);
+		for (int from = 0; from < count && from < MOST_PLACES; ) {
+			int to = count;
+			if (to - from > jobs * 40) to = from + jobs * 40;
+			const int before = count;
+			if (round_of_search(from, to, jobs, dir)) return 3;
+			from = searched = to;
+				/* keep to this area and the next, and the boundary lines round
+			 * them: a ledge there can put the knight's middle on the line */
+	int kept_count = before;
+			for (int i = before; i < count; i++) {
+				const int in_b = knight_in(nodes[i]->rec[ks], &rect[b]);
+				if (!knight_in(nodes[i]->rec[ks], &near_a) &&
+				    !knight_in(nodes[i]->rec[ks], &near_b)) { free(nodes[i]); continue; }
+				/* a doorway: now in the next area, having not been */
+				const int p = nodes[i]->parent;
+				if (in_b && p >= 0 && !knight_in(nodes[p]->rec[ks], &rect[b])) {
+					union { int32_t i; float f; } x = { nodes[i]->rec[ks][R_XNPOS / 4] },
+					                              y = { nodes[i]->rec[ks][R_YNPOS / 4] };
+					const int at = ((((int)y.f + 16) >> 5) / 3) * 1000 + (((int)x.f + 16) >> 5) / 4;
+					int seen_it = 0;
+					for (int k = 0; k < narrived; k++) seen_it |= spot[k] == at;
+					if (!seen_it && narrived < MOST_STARTS) {
+						spot[narrived] = at;
+						arrived[narrived++] = *nodes[i];
+					}
+				}
+				nodes[kept_count++] = nodes[i];
+			}
+			count = kept_count;
+		}
+		char path[1100];
+		snprintf(path, sizeof(path), "%s/visited-%d-%d.bin", dir, a + 1, b + 1);
+		FILE *v = fopen(path, "wb");
+		if (v) { fwrite(visited_tile, 1, sizeof(visited_tile), v); fclose(v); }
+		if (!narrived) {
+			printf("area %2d -> %2d: NO WAY FOUND (%d places tried, %lds)\n", a + 1, b + 1, searched,
+			       (long)(time(NULL) - began));
+			failed = 1;
+			break;
+		}
+		union { int32_t i; float f; } x = { arrived[0].rec[ks][R_XNPOS / 4] }, y = { arrived[0].rec[ks][R_YNPOS / 4] };
+		printf("area %2d -> %2d: across (first at tile %d,%d; %d ways in; %d places, %lds)\n", a + 1,
+		       b + 1, ((int)x.f + 16) >> 5, ((int)y.f + 16) >> 5, narrived, searched, (long)(time(NULL) - began));
+		if (side) break;
+		if (!keep_ways(dir, "ways", b + 1, arrived, narrived)) fprintf(stderr, "could not keep the ways into area %d\n", b + 1);
+		memcpy(starts, arrived, (size_t)narrived * sizeof(Node));
+		nstarts = narrived;
+		if (b + 1 == side_from) { memcpy(from_side, arrived, (size_t)narrived * sizeof(Node)); nside = narrived; }
+	}
+	return failed;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 4 || data_open(argv[1])) return 2;
@@ -581,6 +754,21 @@ int main(int argc, char **argv)
 	if (start(scene)) return 2;
 	for (int k = 0; k < SETTLE_STEPS; k++) zg_game_step(&g, 0, NULL);
 	find_targets();
+	if (argc > 4 && !strcmp(argv[4], "coins")) {
+		/* where the coins are that a finished search never came by */
+		char path[1100];
+		snprintf(path, sizeof(path), "%s/visited.bin", argv[3]);
+		FILE *f = fopen(path, "rb");
+		if (!f || fread(visited_tile, 1, sizeof(visited_tile), f) != sizeof(visited_tile)) return 2;
+		fclose(f);
+		for (int e = 200; e < 300 && e < g.scene.total; e++) {
+			if (zg_geti(&g, e, R_SCRIPTID) != COIN_SCRIPT || zg_geti(&g, e, R_STATE) < ZG_SLEEP) continue;
+			const int cx = zg_geti(&g, e, R_INITX) >> 5, cy = zg_geti(&g, e, R_INITY) >> 5;
+			if (cx > 0 && cy > 0 && cx < 199 && cy < 199 && !visited_tile[cy * 200 + cx])
+				printf("coin %d at tile %d,%d: not passed through\n", e, cx, cy);
+		}
+		return 0;
+	}
 	if (argc > 4 && !strcmp(argv[4], "replay")) {
 		if (load_routes(argv[3])) { fprintf(stderr, "no usable routes.txt in %s\n", argv[3]); return 2; }
 		report(scene);
@@ -599,6 +787,12 @@ int main(int argc, char **argv)
 
 	nodes[0] = malloc(sizeof(Node));
 	snapshot(nodes[0], -1, -1);
+	if (argc > 4 && !strcmp(argv[4], "areas")) {
+		count = 1;
+		return by_areas(argv[3], getenv("COD_LEVEL"), argc > 5 ? atoi(argv[5]) : 13,
+		                argc > 7 ? atoi(argv[6]) : 11, argc > 7 ? atoi(argv[7]) : 15,
+		                argc > 8 ? atoi(argv[8]) : 1);
+	}
 	insert(key_of());
 	count = 1;
 	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
@@ -627,6 +821,13 @@ int main(int argc, char **argv)
 	printf("search done: %d places, %d map squares passed through%s\n", count, tiles,
 	       count >= MAX_NODES ? " (stopped at the limit)" : "");
 	printf("coins touched: %d of %d\n", coins, ncoins);
+	if (coins < ncoins) {
+		printf("coins not touched, at tiles:");
+		for (int e = 200; e < 300; e++)
+			if (zg_geti(&g, e, R_SCRIPTID) == COIN_SCRIPT && !coin_touched[e])
+				printf(" %d,%d", (int)zg_geti(&g, e, R_INITX) >> 5, (int)zg_geti(&g, e, R_INITY) >> 5);
+		printf("\n");
+	}
 
 	char path[1024];
 	snprintf(path, sizeof(path), "%s/visited.bin", argv[3]);

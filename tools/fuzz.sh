@@ -13,7 +13,12 @@ cat > build-host/fuzz.c <<'C'
 int main(int argc, char **argv)
 {
 	static ZgGame g; static uint16_t px[640 * 480]; Surface s = { 640, 480, px };
-	if (data_open(argv[1]) || zg_game_start(&g, atoi(argv[2]))) return 2;
+	const char *level = getenv("COD_LEVEL");        /* a rebuilt stage 1, if given */
+	if (data_open(argv[1]) || zg_game_start(&g, level ? 1 : atoi(argv[2]))) return 2;
+	if (level) {
+		g.level = level;
+		if (zg_change_scene(&g, atoi(argv[2]))) return 2;
+	}
 	g.save_dir = argv[5];
 	static int16_t mixed[800 * 2];
 	if (sound_open()) return 3;
@@ -31,9 +36,11 @@ int main(int argc, char **argv)
 	sound_close(); zg_game_stop(&g); data_close(); return 0;
 }
 C
-gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/sound.c src/menu.c src/particle.c src/trig.c src/zg.c src/gfx.c src/data.c -lm -lpthread || exit 1
+gcc -O1 -g -std=gnu99 -fsanitize=address,undefined -fno-sanitize-recover=undefined -Isrc -o build-host/fuzz build-host/fuzz.c src/engine.c src/vm.c src/collision.c src/message.c src/save.c src/level.c src/sound.c src/menu.c src/particle.c src/trig.c src/zg.c src/gfx.c src/data.c -lm -lpthread || exit 1
 SAVES=$(mktemp -d "$PWD/build-host/fuzz-saves.XXXXXX")
-for scene in 5 6 4 2 3 1; do for seed in $(seq 1 ${2:-3}); do
+# with COD_LEVEL set, only the stage it rebuilds
+SCENES="5 6 4 2 3 1"; [ -z "${COD_LEVEL:-}" ] || SCENES=5
+for scene in $SCENES; do for seed in $(seq 1 ${2:-3}); do
   if build-host/fuzz "$ZIP" $scene $seed ${1:-6000} "$SAVES" > build-host/fuzz-$scene-$seed.log 2>&1; then echo "scene $scene seed $seed ok"
   else echo "scene $scene seed $seed FAILED:"; grep -m8 -E "ERROR|runtime error|#[0-9]" build-host/fuzz-$scene-$seed.log; fi
 done; done

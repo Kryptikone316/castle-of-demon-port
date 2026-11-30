@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+enum { SCENE_STAGE1 = 5 };
 enum { ACT_INIT = 0, ACT_SCRIPT = 1, ACT_SCRIPT_NOMOVE = 3, ACT_ANIM_SLEEP = 6, ACT_ANIM_LOOP = 8 };
 
 /* ------------------------------------------------------------- scenes */
@@ -36,6 +37,10 @@ static int load_scene(ZgGame *g, int id)
 	g->scene = next;
 	g->obj = obj;
 	g->loads++;
+	if (g->level && id == SCENE_STAGE1 && zg_level_apply(g)) {
+		fprintf(stderr, "engine: the level in %s could not be built\n", g->level);
+		return -1;
+	}
 	zg_particles_start(g);
 	zg_audio(g, AUDIO_STOP_MUSIC, 0, 0);    /* as the original does */
 	fprintf(stderr, "engine: scene %d (%d events) at step %ld\n", id, next.total, g->steps);
