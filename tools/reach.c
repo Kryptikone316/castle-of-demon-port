@@ -1,0 +1,641 @@
+/* reach <game.zip> <scene> <outdir> [replay] : can the knight get there?
+ * With "replay", only plays the routes saved in <outdir>/routes.txt.
+ *
+ * Search: from every new place the knight can stand, try walks, jumps of
+ * several heights (some turning in the air) and attacks on breakable walls,
+ * running the real engine, with everything that only does harm taken out.
+ * Targets are the sign posts, the boss, keys and breakable walls' far sides
+ * (coins are counted).
+ *
+ * Replay: each route found is then played from the start of the stage with
+ * every object present, only the knight's damage switched off, and after the
+ * route to the boss the boss is fought, to see the stage through to its end.
+ *
+ * The search goes in rounds, each shared out among several processes.
+ *
+ * This shows what movement allows. It says nothing about how hard the fights
+ * are, and a place not reached may only mean the search lacks the right move. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "data.h"
+#include "engine.h"
+
+enum { KNIGHT = 130, HURT_SCRIPT = 36, BOSS_SCRIPT = 66, SIGN_SCRIPT = 63, COIN_SCRIPT = 52,
+       KEY_SCRIPT = 72, WALL_FIRST = 621, WALL_LAST = 698 };
+#define SETTLE_STEPS 90
+#define MAX_NODES 100000
+#define AIR_LIMIT 300
+
+typedef struct { short walk, d1, hold, turn, d2, attack; } Action;
+static Action actions[80];
+static int nactions;
+
+static void add(int walk, int d1, int hold, int turn, int d2, int attack)
+{
+	actions[nactions++] = (Action){ (short)walk, (short)d1, (short)hold, (short)turn, (short)d2, (short)attack };
+}
+
+static void make_actions(void)
+{
+	static const int walks[] = { 2, 6, 14, 30 }, holds[] = { 1, 3, 5, 7, 9, 12, 15, 19 };
+	for (int d = -1; d <= 1; d += 2)
+		for (unsigned i = 0; i < 4; i++) add(walks[i], d, 0, 0, 0, 0);
+	for (int d = -1; d <= 1; d++)
+		for (unsigned i = 0; i < 8; i++) add(0, d, holds[i], 999, 0, 0);
+	/* straight up, then over: onto ledges just above */
+	for (int turn = 4; turn <= 28; turn += 6)
+		for (int d = -1; d <= 1; d += 2) {
+			add(0, 0, 19, turn, d, 0);
+			add(0, 0, 9, turn, d, 0);
+		}
+	/* out and back again: round the end of a ledge above */
+	for (int d = -1; d <= 1; d += 2)
+		for (int turn = 10; turn <= 22; turn += 6) add(0, d, 19, turn, -d, 0);
+	for (int d = -1; d <= 1; d += 2) add(0, d, 0, 0, 0, 1);
+}
+
+typedef struct { int obj, found, node; float x1, y1, x2, y2; char name[24]; } Target;
+static Target targets[128];
+static int ntargets;
+
+static ZgGame g;
+static long watch_hits;
+
+static unsigned dir_key(int d) { return d < 0 ? K_LEFT : d > 0 ? K_RIGHT : 0; }
+static int grounded(void) { return (zg_geti(&g, KNIGHT, R_B) & 4) != 0; }
+
+static void knight_box(float *x1, float *y1, float *x2, float *y2)
+{
+	const float x = zg_getf(&g, KNIGHT, R_XNPOS), y = zg_getf(&g, KNIGHT, R_YNPOS);
+	*x1 = x + zg_geti(&g, KNIGHT, 0x134);
+	*y1 = y + zg_geti(&g, KNIGHT, 0x138);
+	*x2 = x + zg_geti(&g, KNIGHT, 0x13c);
+	*y2 = y + zg_geti(&g, KNIGHT, 0x140);
+}
+
+/* what the knight touches now; `node` is the search node being left */
+static void touch(int node, unsigned char *seen)
+{
+	float x1, y1, x2, y2;
+	knight_box(&x1, &y1, &x2, &y2);
+	for (int t = 0; t < ntargets; t++) {
+		Target *a = &targets[t];
+		if (x2 < a->x1 || x1 > a->x2 || y2 < a->y1 || y1 > a->y2) continue;
+		if (seen) seen[t] = 1;
+		if (!a->found) { a->found = 1; a->node = node; watch_hits++; }
+	}
+}
+
+static unsigned char coin_touched[4096];
+static unsigned char visited_tile[200 * 200];
+
+static void note_place(void)
+{
+	float x1, y1, x2, y2;
+	knight_box(&x1, &y1, &x2, &y2);
+	const int tx = (int)((x1 + x2) / 2) / 32, ty = (int)((y1 + y2) / 2) / 32;
+	if (tx >= 0 && ty >= 0 && tx < 200 && ty < 200) visited_tile[ty * 200 + tx] = 1;
+	for (int e = 200; e < 300 && e < g.scene.total; e++) {
+		const float cx = (float)zg_geti(&g, e, R_INITX), cy = (float)zg_geti(&g, e, R_INITY);
+		if (x2 >= cx + 4 && x1 <= cx + 28 && y2 >= cy + 4 && y1 <= cy + 28) coin_touched[e] = 1;
+	}
+}
+
+/* run one action; 1 if it ends with the knight standing */
+static int run_action(const Action *a, int node, unsigned char *seen)
+{
+#define STEP(k) do { zg_game_step(&g, (k), NULL); touch(node, seen); note_place(); \
+		const float px = zg_getf(&g, KNIGHT, R_XNPOS), py = zg_getf(&g, KNIGHT, R_YNPOS); \
+		if (px < -32 || py < -64 || px > g.scene.map[0]->w * 32 || py > g.scene.map[0]->h * 32) return 0; } while (0)
+	if (a->attack) {
+		STEP(dir_key(a->d1));
+		for (int k = 0; k < 200; k++) STEP((k % 12 < 3) ? K_B1 : 0);
+	} else if (a->walk) {
+		for (int k = 0; k < a->walk; k++) STEP(dir_key(a->d1));
+		STEP(0);
+	} else {
+		int left_ground = 0;
+		STEP(dir_key(a->d1));           /* jump key up first, so it counts */
+		for (int k = 0; k < AIR_LIMIT; k++) {
+			const int d = k < a->turn ? a->d1 : a->d2;
+			STEP(dir_key(d) | (k < a->hold ? K_B2 : 0));
+			if (!grounded()) left_ground = 1;
+			if (k > 3 && grounded() && (left_ground || k >= a->hold + 3)) break;
+		}
+	}
+	for (int k = 0; k < AIR_LIMIT && !grounded(); k++) STEP(0);
+#undef STEP
+	return grounded();
+}
+
+/* ------------------------------------------------------------ snapshots */
+
+static const int kept[] = { 3, 4, 5, 120, 130, 131, 132, 135, 136,
+	150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164 };
+#define NKEPT ((int)(sizeof(kept) / sizeof(kept[0])))
+#define NWALLS (WALL_LAST - WALL_FIRST + 1)
+
+typedef struct { int32_t state, hp, frame, count, flag, action; } Wall;
+typedef struct {
+	int32_t rec[NKEPT][ZG_WORDS];
+	Wall wall[NWALLS];
+	int32_t global[100];
+	long steps;
+	unsigned seen_keys;
+	uint32_t rng;
+	int parent, action;
+} Node;
+
+static int32_t (*base)[ZG_WORDS];
+
+static void snapshot(Node *n, int parent, int action)
+{
+	for (int i = 0; i < NKEPT; i++) memcpy(n->rec[i], g.obj[kept[i]], ZG_RECORD);
+	for (int i = 0; i < NWALLS; i++) {
+		const int e = WALL_FIRST + i;
+		n->wall[i] = (Wall){ zg_geti(&g, e, R_STATE), zg_geti(&g, e, R_I + 40), zg_geti(&g, e, R_NOWFRM),
+		                     zg_geti(&g, e, R_SCRCNT), zg_geti(&g, e, R_NOWFLG), zg_geti(&g, e, R_ACTION) };
+	}
+	memcpy(n->global, g.global, sizeof(g.global));
+	n->steps = g.steps;
+	n->seen_keys = g.key_mask_seen;
+	n->rng = g.rng;
+	n->parent = parent;
+	n->action = action;
+}
+
+static void restore(const Node *n)
+{
+	memcpy(g.obj, base, (size_t)g.scene.total * ZG_RECORD);
+	for (int i = 0; i < NKEPT; i++) memcpy(g.obj[kept[i]], n->rec[i], ZG_RECORD);
+	for (int i = 0; i < NWALLS; i++) {
+		const int e = WALL_FIRST + i;
+		zg_seti(&g, e, R_STATE, n->wall[i].state);
+		zg_seti(&g, e, R_I + 40, n->wall[i].hp);
+		zg_seti(&g, e, R_NOWFRM, n->wall[i].frame);
+		zg_seti(&g, e, R_SCRCNT, n->wall[i].count);
+		zg_seti(&g, e, R_NOWFLG, n->wall[i].flag);
+		zg_seti(&g, e, R_ACTION, n->wall[i].action);
+	}
+	memcpy(g.global, n->global, sizeof(g.global));
+	g.steps = n->steps;
+	g.key_mask_seen = n->seen_keys;
+	g.rng = n->rng;
+	g.next_scene = g.save_slot = g.load_slot = 0;
+	g.msg.open = 0;
+}
+
+/* one number for "the same place, moving the same way, same walls gone" */
+static uint64_t key_of(void)
+{
+	const int x = (int)zg_getf(&g, KNIGHT, R_XNPOS) >> 3, y = (int)zg_getf(&g, KNIGHT, R_YNPOS) >> 3;
+	const float speed = zg_getf(&g, KNIGHT, R_XADD);
+	const int vx = speed > 0.5f ? 1 : speed < -0.5f ? -1 : 0;
+	/* only what is broken close by: anything breakable can be broken again on
+	 * coming to it, and counting it all would make every mix of broken pots a
+	 * new world */
+	uint64_t walls = 1469598103934665603ULL;
+	const float kx = zg_getf(&g, KNIGHT, R_XNPOS), ky = zg_getf(&g, KNIGHT, R_YNPOS);
+	for (int e = WALL_FIRST; e <= WALL_LAST; e++)
+		if (zg_geti(&g, e, R_STATE) == ZG_DEAD && fabsf(zg_geti(&g, e, R_INITX) - kx) < 96
+		    && fabsf(zg_geti(&g, e, R_INITY) - ky) < 96)
+			walls = (walls ^ (uint64_t)e) * 1099511628211ULL;
+	return (walls << 28) ^ ((uint64_t)(x & 0x3ff) << 16) ^ ((uint64_t)(y & 0xfff) << 4) ^ (uint64_t)((vx + 8) & 15);
+}
+
+#define HSIZE (1u << 19)
+static uint64_t hkey[HSIZE];
+static int insert(uint64_t k)
+{
+	if (!k) k = 1;
+	for (unsigned i = (unsigned)((k * 11400714819323198485ULL) >> 45); ; i = (i + 1) & (HSIZE - 1)) {
+		if (hkey[i] == k) return 0;
+		if (!hkey[i]) { hkey[i] = k; return 1; }
+	}
+}
+
+static Node *nodes[MAX_NODES];
+static int count;
+static int found_action[128];
+
+/* a place one process came upon, and a target one first touched */
+typedef struct { uint64_t key; Node node; } Found;
+typedef struct { int target, node, action; } Reached;
+
+/* try every action from places first, first+every, ... below `end` */
+static void expand(int first, int end, int every, FILE *places, FILE *reached)
+{
+	static Found f;
+	for (int at = first; at < end; at += every) {
+		for (int a = 0; a < nactions; a++) {
+			restore(nodes[at]);
+			if (actions[a].attack) {        /* only beside a wall still standing */
+				const float x = zg_getf(&g, KNIGHT, R_XNPOS), y = zg_getf(&g, KNIGHT, R_YNPOS);
+				int near = 0;
+				for (int e = WALL_FIRST; e <= WALL_LAST && !near; e++)
+					near = zg_geti(&g, e, R_STATE) != ZG_DEAD && fabsf(zg_geti(&g, e, R_INITX) - x) < 72
+					       && fabsf(zg_geti(&g, e, R_INITY) - y) < 64;
+				if (!near) continue;
+			}
+			unsigned char had[128];
+			for (int t = 0; t < ntargets; t++) had[t] = (unsigned char)targets[t].found;
+			const long before = watch_hits;
+			const int stands = run_action(&actions[a], at, NULL);
+			if (watch_hits != before)
+				for (int t = 0; t < ntargets; t++)
+					if (targets[t].found && !had[t]) {
+						const Reached r = { t, at, a };
+						fwrite(&r, sizeof(r), 1, reached);
+					}
+			if (!stands) continue;
+			f.key = key_of();
+			if (!insert(f.key)) continue;
+			snapshot(&f.node, at, a);
+			fwrite(&f, sizeof(f), 1, places);
+		}
+	}
+}
+
+/* one round: the places [from, to) shared among `jobs` processes */
+static int round_of_search(int from, int to, int jobs, const char *dir)
+{
+	if (jobs > to - from) jobs = to - from;
+	static Found f;
+	char path[1100];
+	for (int j = 0; j < jobs; j++) {
+		const pid_t pid = fork();
+		if (pid < 0) return -1;
+		if (pid) continue;
+		snprintf(path, sizeof(path), "%s/places%d", dir, j);
+		FILE *places = fopen(path, "wb");
+		snprintf(path, sizeof(path), "%s/reached%d", dir, j);
+		FILE *reached = fopen(path, "wb");
+		snprintf(path, sizeof(path), "%s/seen%d", dir, j);
+		FILE *seen = fopen(path, "wb");
+		if (!places || !reached || !seen) _exit(1);
+		expand(from + j, to, jobs, places, reached);
+		fwrite(visited_tile, 1, sizeof(visited_tile), seen);
+		fwrite(coin_touched, 1, sizeof(coin_touched), seen);
+		_exit(fclose(places) || fclose(reached) || fclose(seen));
+	}
+	int bad = 0;
+	for (int j = 0; j < jobs; j++) {
+		int status = 0;
+		if (wait(&status) < 0 || !WIFEXITED(status) || WEXITSTATUS(status)) bad = 1;
+	}
+	if (bad) return -1;
+	for (int j = 0; j < jobs; j++) {
+		snprintf(path, sizeof(path), "%s/reached%d", dir, j);
+		FILE *r = fopen(path, "rb");
+		Reached hit;
+		while (r && fread(&hit, sizeof(hit), 1, r) == 1)
+			if (!targets[hit.target].found) {
+				targets[hit.target].found = 1;
+				targets[hit.target].node = hit.node;
+				found_action[hit.target] = hit.action;
+			}
+		if (r) fclose(r);
+		remove(path);
+		snprintf(path, sizeof(path), "%s/places%d", dir, j);
+		FILE *p = fopen(path, "rb");
+		while (p && fread(&f, sizeof(f), 1, p) == 1) {
+			if (count >= MAX_NODES || !insert(f.key)) continue;
+			nodes[count] = malloc(sizeof(Node));
+			if (!nodes[count]) return -1;
+			*nodes[count++] = f.node;
+		}
+		if (p) fclose(p);
+		remove(path);
+		snprintf(path, sizeof(path), "%s/seen%d", dir, j);
+		FILE *v = fopen(path, "rb");
+		static unsigned char tiles[sizeof(visited_tile)], coins[sizeof(coin_touched)];
+		if (v && fread(tiles, 1, sizeof(tiles), v) == sizeof(tiles) && fread(coins, 1, sizeof(coins), v) == sizeof(coins)) {
+			for (size_t i = 0; i < sizeof(tiles); i++) visited_tile[i] |= tiles[i];
+			for (size_t i = 0; i < sizeof(coins); i++) coin_touched[i] |= coins[i];
+		}
+		if (v) fclose(v);
+		remove(path);
+	}
+	return 0;
+}
+
+/* ------------------------------------------------------------- the game */
+
+static void no_damage(void)
+{
+	/* the knight's "touched an enemy" script: skip from before the tests to
+	 * its end, so neither bodies nor particles can hurt */
+	int32_t *line = g.obj[HURT_SCRIPT] + 1 + 4 * 5;
+	line[0] = 5; line[1] = 22; line[2] = line[3] = line[4] = 0;     /* goto 22 */
+}
+
+static int start(int scene)
+{
+	if (zg_game_start(&g, scene)) return -1;
+	g.lang_dir = NULL;
+	g.save_dir = "/nonexistent";
+	no_damage();
+	return 0;
+}
+
+static void find_targets(void)
+{
+	for (int e = g.scene.charstart; e < g.scene.total; e++) {
+		if (zg_geti(&g, e, R_STATE) < ZG_SLEEP || zg_geti(&g, e, R_KIND) != ZG_KIND_CHAR) continue;
+		const int sc = zg_geti(&g, e, R_SCRIPTID);
+		const float x = (float)zg_geti(&g, e, R_INITX), y = (float)zg_geti(&g, e, R_INITY);
+		Target *t = &targets[ntargets];
+		if (sc == SIGN_SCRIPT) snprintf(t->name, sizeof(t->name), "sign %d", e - 179);
+		else if (sc == BOSS_SCRIPT) snprintf(t->name, sizeof(t->name), "BOSS");
+		else if (sc == KEY_SCRIPT) snprintf(t->name, sizeof(t->name), "key %d", e);
+		else continue;
+		const float grow = sc == BOSS_SCRIPT ? 96.0f : 0.0f;
+		t->obj = e;
+		t->x1 = x + zg_geti(&g, e, 0x134) - grow;
+		t->y1 = y + zg_geti(&g, e, 0x138) - grow;
+		t->x2 = x + zg_geti(&g, e, 0x13c) + grow;
+		t->y2 = y + zg_geti(&g, e, 0x140) + grow;
+		ntargets++;
+		if (ntargets >= 128) break;
+	}
+}
+
+/* ------------------------------------------------------------- the fight */
+
+/* everything a fight can change (particles aside, which cannot hurt here) */
+typedef struct {
+	int32_t *obj;
+	uint8_t *cells;
+	int32_t global[100];
+	long steps;
+	unsigned seen_keys;
+	uint32_t rng;
+} Whole;
+
+static void keep(Whole *w)
+{
+	const size_t bytes = (size_t)g.scene.total * ZG_RECORD;
+	const TileMap *m = g.scene.map[0];
+	if (!w->obj) { w->obj = malloc(bytes); w->cells = malloc((size_t)m->w * m->h); }
+	memcpy(w->obj, g.obj, bytes);
+	memcpy(w->cells, m->cells, (size_t)m->w * m->h);
+	memcpy(w->global, g.global, sizeof(g.global));
+	w->steps = g.steps;
+	w->seen_keys = g.key_mask_seen;
+	w->rng = g.rng;
+}
+
+static void put_back(const Whole *w)
+{
+	const TileMap *m = g.scene.map[0];
+	memcpy(g.obj, w->obj, (size_t)g.scene.total * ZG_RECORD);
+	memcpy((uint8_t *)m->cells, w->cells, (size_t)m->w * m->h);
+	memcpy(g.global, w->global, sizeof(g.global));
+	g.steps = w->steps;
+	g.key_mask_seen = w->seen_keys;
+	g.rng = w->rng;
+	g.next_scene = g.save_slot = g.load_slot = 0;
+}
+
+typedef struct { int d1, hold, turn, d2, swing, steps; } Try;
+#define BOSS_HP(b) zg_geti(&g, (b), R_I + 40)
+
+static void play(const Try *t)
+{
+	for (int k = 0; k < t->steps && g.scene.id != 3; k++) {
+		unsigned keys = dir_key(k < t->turn ? t->d1 : t->d2) | (k >= 1 && k <= t->hold ? K_B2 : 0);
+		if (t->swing && (k + t->swing) % 12 < 3) keys |= K_B1;
+		zg_game_step(&g, keys, NULL);
+	}
+}
+
+/* Plays the fight by trying many short moves ahead with the game itself and
+ * keeping the best: one that lands a hit, else one that gets nearer. */
+static void fight(int boss)
+{
+	static Try tries[64];
+	int ntries = 0;
+	for (int d = -1; d <= 1; d++) {
+		tries[ntries++] = (Try){ d, 0, 999, 0, 0, 12 };
+		tries[ntries++] = (Try){ d, 0, 999, 0, 1, 24 };
+		tries[ntries++] = (Try){ d, 0, 999, 0, 7, 24 };
+		for (int hold = 5; hold <= 19; hold += 7) {
+			tries[ntries++] = (Try){ d, hold, 999, 0, 0, 40 };
+			tries[ntries++] = (Try){ d, hold, 999, 0, 7, 40 };
+		}
+		if (d) {
+			tries[ntries++] = (Try){ 0, 19, 14, d, 0, 40 };
+			tries[ntries++] = (Try){ d, 19, 16, -d, 0, 40 };
+		}
+	}
+	static Whole now, best;
+	static unsigned short often[512][512];
+	const long from = g.steps;
+	const int start_hp = BOSS_HP(boss);
+	int lowest = start_hp, since_hit = 0, decisions = 0;
+	while (g.scene.id != 3 && decisions < 6000) {
+		keep(&now);
+		const int hp = BOSS_HP(boss);
+		double top = -1e30;
+		for (int i = 0; i < ntries; i++) {
+			put_back(&now);
+			play(&tries[i]);
+			double score = 0;
+			if (g.scene.id == 3 || zg_geti(&g, boss, R_STATE) == ZG_DEAD) score = 1e9;
+			else {
+				const float kx = zg_getf(&g, KNIGHT, R_XNPOS) + 16, ky = zg_getf(&g, KNIGHT, R_YNPOS) + 16;
+				const float bx = zg_getf(&g, boss, R_XNPOS) + 32, by = zg_getf(&g, boss, R_YNPOS) + 32;
+				score = (hp - BOSS_HP(boss)) * 10000.0 - fabsf(bx - kx) - 1.5f * fabsf(by - ky)
+				        - 30.0 * often[((int)ky >> 5) & 511][((int)kx >> 5) & 511]
+				        - (zg_geti(&g, boss, R_STATE) == ZG_ACTIVE ? 0 : 300);
+			}
+			if (score > top) { top = score; keep(&best); }
+		}
+		put_back(&best);
+		decisions++;
+		const int left = BOSS_HP(boss);
+		if (left < lowest) { lowest = left; since_hit = 0; }
+		else since_hit++;
+		unsigned short *o = &often[((int)(zg_getf(&g, KNIGHT, R_YNPOS) + 16) >> 5) & 511]
+		                          [((int)(zg_getf(&g, KNIGHT, R_XNPOS) + 16) >> 5) & 511];
+		if (*o < 1000) (*o)++;
+		if (left < hp) memset(often, 0, sizeof(often));
+		if (zg_geti(&g, boss, R_STATE) == ZG_DEAD) break;
+		if (since_hit > 1500) break;
+	}
+	const int dead = zg_geti(&g, boss, R_STATE) == ZG_DEAD && g.scene.id != 3;
+	const long died_at = g.steps;
+	if (g.scene.id != 3) printf("boss fight: strength %d of %d left after %.0f s of game time (%s)\n",
+	                            BOSS_HP(boss), start_hp, (g.steps - from) / 60.0, dead ? "beaten" : "not beaten");
+	else printf("boss fight: beaten after %.0f s of game time\n", (g.steps - from) / 60.0);
+	/* let the game finish by itself: "Clear!!", the fade, the ending */
+	for (int k = 0; k < 60 * 60 && g.scene.id != 3; k++) zg_game_step(&g, 0, NULL);
+	if (dead || g.scene.id == 3)
+		printf("after the fight: %s (%.0f s after the boss fell)\n",
+		       g.scene.id == 3 ? "THE ENDING is on screen" : "the ending did NOT come", (g.steps - died_at) / 60.0);
+}
+
+/* a route: the actions from the start of the stage that touch one target */
+#define MAX_MOVES 4000
+typedef struct { int target, moves; short action[MAX_MOVES]; } Route;
+static Route routes[128];
+static int nroutes;
+
+static void route_to(int t)
+{
+	Route *r = &routes[nroutes++];
+	r->target = t;
+	int back[MAX_MOVES], n = 0;
+	back[n++] = found_action[t];
+	for (int at = targets[t].node; at >= 0 && nodes[at]->parent >= 0 && n < MAX_MOVES; at = nodes[at]->parent)
+		back[n++] = nodes[at]->action;
+	r->moves = n;
+	for (int i = 0; i < n; i++) r->action[i] = (short)back[n - 1 - i];
+}
+
+/* the route replayed in the whole game; 1 if the target is touched */
+static int replay(int scene, const Route *r, double *seconds)
+{
+	if (start(scene)) return 0;
+	for (int k = 0; k < SETTLE_STEPS; k++) zg_game_step(&g, 0, NULL);
+	unsigned char seen[128] = { 0 };
+	for (int i = 0; i < r->moves; i++) run_action(&actions[r->action[i]], -1, seen);
+	*seconds = g.steps / 60.0;
+	return seen[r->target];
+}
+
+static void report(int scene)
+{
+	printf("--- routes found, replayed with every object present (damage off):\n");
+	const Route *to_boss = NULL;
+	for (int t = 0; t < ntargets; t++) {
+		const Route *r = NULL;
+		for (int i = 0; i < nroutes; i++)
+			if (routes[i].target == t) r = &routes[i];
+		if (!r) { printf("  %-8s NOT reached by the search\n", targets[t].name); continue; }
+		double seconds = 0;
+		const int ok = replay(scene, r, &seconds);
+		printf("  %-8s reached: %4d moves, %5.0f s  replay %s\n", targets[t].name, r->moves, seconds,
+		       ok ? "OK" : "FAILED");
+		if (ok && !strcmp(targets[t].name, "BOSS")) to_boss = r;
+	}
+	if (to_boss) {
+		double seconds;
+		replay(scene, to_boss, &seconds);
+		fight(targets[to_boss->target].obj);
+	}
+}
+
+/* routes.txt: the number of moves it knows, then per route its target's object,
+ * the count and the moves, so they can be replayed without searching again */
+static int save_routes(const char *dir)
+{
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/routes.txt", dir);
+	FILE *f = fopen(path, "w");
+	if (!f) return -1;
+	fprintf(f, "%d\n", nactions);
+	for (int i = 0; i < nroutes; i++) {
+		fprintf(f, "%d %d", targets[routes[i].target].obj, routes[i].moves);
+		for (int k = 0; k < routes[i].moves; k++) fprintf(f, " %d", routes[i].action[k]);
+		fprintf(f, "\n");
+	}
+	return fclose(f);
+}
+
+static int load_routes(const char *dir)
+{
+	char path[1100];
+	snprintf(path, sizeof(path), "%s/routes.txt", dir);
+	FILE *f = fopen(path, "r");
+	int known, obj, moves;
+	if (!f || fscanf(f, "%d", &known) != 1 || known != nactions) { if (f) fclose(f); return -1; }
+	while (nroutes < 128 && fscanf(f, "%d %d", &obj, &moves) == 2 && moves > 0 && moves <= MAX_MOVES) {
+		Route *r = &routes[nroutes];
+		r->target = -1;
+		r->moves = moves;
+		for (int k = 0; k < moves; k++) {
+			int a;
+			if (fscanf(f, "%d", &a) != 1 || a < 0 || a >= nactions) { fclose(f); return -1; }
+			r->action[k] = (short)a;
+		}
+		for (int t = 0; t < ntargets; t++)
+			if (targets[t].obj == obj) r->target = t;
+		if (r->target >= 0) nroutes++;
+	}
+	fclose(f);
+	return 0;
+}
+
+int main(int argc, char **argv)
+{
+	if (argc < 4 || data_open(argv[1])) return 2;
+	const int scene = atoi(argv[2]);
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	make_actions();
+	if (start(scene)) return 2;
+	for (int k = 0; k < SETTLE_STEPS; k++) zg_game_step(&g, 0, NULL);
+	find_targets();
+	if (argc > 4 && !strcmp(argv[4], "replay")) {
+		if (load_routes(argv[3])) { fprintf(stderr, "no usable routes.txt in %s\n", argv[3]); return 2; }
+		report(scene);
+		return 0;
+	}
+
+	/* take out all that only does harm or talks: keep the knight, weapon,
+	 * cameras, the game's control and the walls that can be broken */
+	for (int e = g.scene.charstart; e < g.scene.total; e++) {
+		int keep = e >= WALL_FIRST && e <= WALL_LAST;
+		for (int i = 0; i < NKEPT; i++) keep |= kept[i] == e;
+		if (!keep && zg_geti(&g, e, R_KIND) == ZG_KIND_CHAR) zg_seti(&g, e, R_STATE, ZG_DEAD);
+	}
+	base = malloc((size_t)g.scene.total * ZG_RECORD);
+	memcpy(base, g.obj, (size_t)g.scene.total * ZG_RECORD);
+
+	nodes[0] = malloc(sizeof(Node));
+	snapshot(nodes[0], -1, -1);
+	insert(key_of());
+	count = 1;
+	const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+	const int jobs = cores > 1 ? (int)cores : 1;
+	const time_t began = time(NULL);
+	time_t said = began;
+	for (int from = 0; from < count; ) {
+		int to = count;
+		if (to - from > jobs * 100) to = from + jobs * 100;
+		if (round_of_search(from, to, jobs, argv[3])) { fprintf(stderr, "a search process failed\n"); return 3; }
+		from = to;
+		if (time(NULL) - said >= 30 || from >= count) {
+			said = time(NULL);
+			int found = 0;
+			for (int t = 0; t < ntargets; t++) found += targets[t].found;
+			printf("  %4ld s: searched %d places of %d found so far; targets %d/%d\n",
+			       (long)(said - began), from, count, found, ntargets);
+		}
+	}
+
+	int coins = 0, ncoins = 0, tiles = 0;
+	for (int e = 200; e < 300; e++) {
+		if (zg_geti(&g, e, R_SCRIPTID) == COIN_SCRIPT) { ncoins++; coins += coin_touched[e]; }
+	}
+	for (int i = 0; i < 200 * 200; i++) tiles += visited_tile[i];
+	printf("search done: %d places, %d map squares passed through%s\n", count, tiles,
+	       count >= MAX_NODES ? " (stopped at the limit)" : "");
+	printf("coins touched: %d of %d\n", coins, ncoins);
+
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/visited.bin", argv[3]);
+	FILE *f = fopen(path, "wb");
+	if (f) { fwrite(visited_tile, 1, sizeof(visited_tile), f); fclose(f); }
+
+	for (int t = 0; t < ntargets; t++)
+		if (targets[t].found) route_to(t);
+	if (save_routes(argv[3])) fprintf(stderr, "could not save the routes\n");
+	report(scene);
+	return 0;
+}

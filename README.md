@@ -11,7 +11,7 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 
 | Works | Not yet confirmed |
 |---|---|
-| Reading the game straight from its original ZIP archive | Playing stage 1 through to its end |
+| Reading the game straight from its original ZIP archive | A person playing stage 1 through on the handheld |
 | Startup logo, title screen, menu, Continue, User Stage, the ending | The latest changes on the handheld |
 | Stage maps, the camera, the health display | |
 | The knight: walking, jumping, attacking, collision with walls, floors and objects | |
@@ -53,6 +53,13 @@ transparent instead.
 
 The handheld build needs a Codescape `mips-mti-linux-gnu` toolchain from Buildroot with a glibc
 sysroot; point `SF3500_TC` at its `host` folder. It links only libc, libm, libdl and libpthread.
+
+`tools/reach.c` checks that stage 1 can be finished: it searches for routes with the game's own
+engine, replays them with every object present and only the knight's damage switched off, then
+fights the boss. As of this writing it reaches all 11 signs and the boss and arrives at the
+ending (about 6 minutes of game time). It says nothing about how hard the game is to survive.
+Build it like the test runner and run `reach <game.zip> 5 <folder>` (about 18 minutes on 8
+cores; add `replay` to replay saved routes in seconds).
 
 `tools/test.sh` plays scripted key presses and saves pictures; `tools/fuzz.sh` plays every scene
 with random keys under AddressSanitizer. Both take the game archive from `COD_ZIP` or `gamedata/`.
