@@ -13,12 +13,16 @@ enum { TITLE_USER_STAGE = 2 };  /* its place in the title's list */
 enum {
 	TITLE_CHOICE = 20,      /* its i0 is the title cursor's place, 0..3 */
 	TITLE_CURSORS = 30,     /* one picture per place */
-	TITLE_COPYRIGHT = 26,
+	TITLE_WORDS = 21,       /* "Start", "Continue", "User Stage", "Quit": 21..24 */
+	TITLE_SPARE = 25,       /* not used by the game: our word goes here */
 	PAUSE_PICTURE = 122,    /* "Pause Resume Title Quit": awake while paused */
 	PAUSE_CURSOR = 121      /* moves itself; its i0 is the place, 0..2 */
 };
-/* on the title our line goes under the last of the game's */
-enum { TITLE_X = 256, TITLE_Y = 424, TITLE_CURSOR_Y = 428, COPYRIGHT_Y = 462 };
+/* On the title our line goes above Quit too: the game's first three lines move
+ * up one, so that Quit and what is under it stay put. Its lines are 48 apart,
+ * and each line's cursor sits 4 below it. */
+enum { TITLE_FIRST_Y = 240, TITLE_LINE = 48, TITLE_CURSOR_DOWN = 4,
+       TITLE_OUR_Y = TITLE_FIRST_Y + 2 * TITLE_LINE };
 /* paused, it goes above Quit: the game's lines are 16 apart from here, and its
  * cursor's places 0, 1 and 2 (Quit) are the screen's lines 0, 1 and 3 */
 enum { PAUSE_FIRST_Y = 216, PAUSE_LINE = 16, PAUSE_OUR_LINE = 2 };
@@ -86,11 +90,9 @@ static void write_options(Surface *art, int x, int y)
 
 /* Once for each scene that has the pause picture (its art is loaded afresh each
  * time): Quit moves down a line and Options is written where it was. */
-static void letter_pause_picture(PortMenu *m, ZgGame *g)
+static void letter_pause_picture(ZgGame *g)
 {
-	if (m->lettered == g->loads) return;
-	m->lettered = g->loads;
-	if (g->scene.id == SCENE_TITLE || g->scene.total <= PAUSE_PICTURE
+	if (g->scene.total <= PAUSE_PICTURE
 	    || zg_geti(g, PAUSE_PICTURE, R_KIND) != ZG_KIND_CHAR) return;
 	const int sx = zg_geti(g, PAUSE_PICTURE, R_SRCX), sy = zg_geti(g, PAUSE_PICTURE, R_SRCY);
 	const int h = zg_geti(g, PAUSE_PICTURE, R_SRCY2) - sy;     /* taller in a save made with ours */
@@ -106,6 +108,91 @@ static void letter_pause_picture(PortMenu *m, ZgGame *g)
 	write_options(art, sx + 17, sy + QUIT_TOP + 1);
 	zg_seti(g, PAUSE_PICTURE, R_SRCY2, sy + PICTURE_H + LINE);
 	zg_seti(g, PAUSE_PICTURE, R_DRAWY2, sy + PICTURE_H + LINE);
+}
+
+/* ------------------------------------------- the title's lettering */
+
+/* The title's words are cut from one picture, a row for each, 40 apart. Nothing
+ * of it is kept here: "Options" is put together, on loading, from letters of the
+ * player's own copy, in the empty rows under the rest. */
+enum { ART_START = 88, ART_CONTINUE = 128, ART_USER = 168, ART_QUIT = 208,
+       ART_OURS = 272, ART_ROWS = 44, ART_W = 137, ART_SIDE = 320 };
+
+/* rows from..to-1 of the cell with its top at (sx, top), to (*x, same rows) */
+static void copy_letter(Surface *art, int x, int sx, int top, int wide, int from, int to)
+{
+	for (int r = from; r < to; r++)
+		memcpy(&art->px[(ART_OURS + r) * art->w + x], &art->px[(top + r) * art->w + sx],
+		       (size_t)wide * sizeof(uint16_t));
+}
+
+static void join_options(Surface *art)
+{
+	/* O: the top of Quit's Q, then the bottom of o, a column wider to match,
+	 * so there is no tail */
+	copy_letter(art, 0, 0, ART_QUIT, 18, 0, 32);
+	copy_letter(art, 0, 23, ART_CONTINUE, 9, 32, 38);
+	copy_letter(art, 9, 23 + 8, ART_CONTINUE, 9, 32, 38);
+	/* p: o's bowl, with n's left stroke carried down as far as g goes */
+	const int p = 23;
+	copy_letter(art, p + 8, 23 + 8, ART_CONTINUE, 9, 0, ART_ROWS - 1);
+	for (int r = 0; r < ART_ROWS - 1; r++) {
+		const int of_n = r <= 28 ? r : r <= 34 ? 28 : r - 6;
+		memcpy(&art->px[(ART_OURS + r) * art->w + p],
+		       &art->px[(ART_CONTINUE + of_n) * art->w + 44], 8 * sizeof(uint16_t));
+	}
+	copy_letter(art, 45, 66, ART_CONTINUE, 14, 0, 40);     /* t */
+	copy_letter(art, 64, 85, ART_CONTINUE, 8, 0, 40);      /* i */
+	copy_letter(art, 77, 23, ART_CONTINUE, 17, 0, 40);     /* o */
+	copy_letter(art, 98, 44, ART_CONTINUE, 17, 0, 40);     /* n */
+	copy_letter(art, 120, 24, ART_USER, 17, 0, 40);        /* s */
+}
+
+static void set_height(ZgGame *g, int obj, int y)
+{
+	zg_seti(g, obj, R_INITY, y);
+	zg_setf(g, obj, R_YPOS, (float)y);
+	zg_setf(g, obj, R_YNPOS, (float)y);
+}
+
+/* the title's pictures are as this was made for */
+static int title_as_known(const ZgGame *g)
+{
+	static const int rows[4] = { ART_START, ART_CONTINUE, ART_USER, ART_QUIT };
+	if (g->scene.total <= TITLE_CURSORS + 3 || zg_geti(g, TITLE_SPARE, R_KIND) == ZG_KIND_CHAR) return 0;
+	for (int i = 0; i < 4; i++)
+		if (zg_geti(g, TITLE_WORDS + i, R_KIND) != ZG_KIND_CHAR
+		    || zg_geti(g, TITLE_WORDS + i, R_SRCY) != rows[i]
+		    || zg_geti(g, TITLE_WORDS + i, R_INITY) != TITLE_FIRST_Y + TITLE_LINE * i) return 0;
+	const int bmp = zg_geti(g, TITLE_WORDS, R_BMPID);
+	if (bmp < 0 || bmp >= g->scene.nimages) return 0;
+	const Surface *art = &g->scene.image[bmp];
+	if (art->w != ART_SIDE || art->h != ART_SIDE) return 0;
+	for (int i = ART_OURS * art->w; i < (ART_OURS + ART_ROWS) * art->w; i++)
+		if (art->px[i]) return 0;
+	return 1;
+}
+
+/* Start, Continue and User Stage, with their cursors, move up a line, and an
+ * object like Quit's, showing Options, takes the line this leaves. */
+static void letter_title(ZgGame *g)
+{
+	if (!title_as_known(g)) return;
+	join_options(&g->scene.image[zg_geti(g, TITLE_WORDS, R_BMPID)]);
+	for (int i = 0; i < 3; i++) {
+		const int y = TITLE_FIRST_Y + TITLE_LINE * (i - 1);
+		set_height(g, TITLE_WORDS + i, y);
+		set_height(g, TITLE_CURSORS + i, y + TITLE_CURSOR_DOWN);
+	}
+	memcpy(g->obj[TITLE_SPARE], g->obj[TITLE_WORDS + 3], sizeof(g->obj[0]));
+	set_height(g, TITLE_SPARE, TITLE_OUR_Y);
+	static const int box[4] = { 0, ART_OURS, ART_W, ART_OURS + ART_ROWS };
+	static const int source[4] = { R_SRCX, R_SRCY, R_SRCX2, R_SRCY2 };
+	static const int drawn[4] = { R_DRAWX1, R_DRAWY1, R_DRAWX2, R_DRAWY2 };
+	for (int i = 0; i < 4; i++) {
+		zg_seti(g, TITLE_SPARE, source[i], box[i]);
+		zg_seti(g, TITLE_SPARE, drawn[i], box[i]);
+	}
 }
 
 /* the sound the game's own menu makes when the cursor moves */
@@ -190,12 +277,10 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 	m->last = keys;
 	m->sound = -1;
 	*game_keys = 0;
-	letter_pause_picture(m, g);
-
-	/* on the title, make room: the copyright line moves down a little */
-	if (where == ON_TITLE && zg_geti(g, TITLE_COPYRIGHT, R_INITY) < COPYRIGHT_Y) {
-		zg_seti(g, TITLE_COPYRIGHT, R_INITY, COPYRIGHT_Y);
-		zg_setf(g, TITLE_COPYRIGHT, R_YNPOS, (float)COPYRIGHT_Y);
+	if (m->lettered != g->loads) {  /* a scene's art is loaded afresh each time */
+		m->lettered = g->loads;
+		if (g->scene.id == SCENE_TITLE) letter_title(g);
+		else letter_pause_picture(g);
 	}
 
 	if (m->choosing) {
@@ -266,10 +351,14 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 	 * stand on our line when it is on Quit. */
 	if (where == ON_PAUSE && !m->cursor) hide_cursor(m, g, PAUSE_CURSOR);
 	else if (where != ON_PAUSE && !m->on_item) show_cursor(m, g);
-	if (where == ON_PAUSE) {
-		const int game_at = zg_geti(g, PAUSE_CURSOR, R_I);     /* 0 Resume, 1 Title, 2 Quit */
+	if (where) {
+		/* In both menus our line is between Quit and the one above it. The
+		 * game's cursor stays at the one above while ours is on our line. */
+		const int above = where == ON_TITLE ? TITLE_USER_STAGE : 1;     /* paused: Title */
+		const int game_at = zg_geti(g, where == ON_TITLE ? TITLE_CHOICE : PAUSE_CURSOR, R_I);
 		if (m->on_item) {
-			if (pressed & K_UP) {                   /* to Title, where the game still is */
+			if (pressed & K_UP) {                   /* to the one above, where the game is */
+				if (where == ON_TITLE) show_cursor(m, g);
 				m->on_item = NONE;
 				m->hold = keys;
 				m->sound = click(where);
@@ -277,7 +366,6 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 				m->on_item = NONE;
 				m->hold = 0;
 				*game_keys = keys;
-				return 0;
 			} else if (pressed & CONFIRM) {
 				m->open = 1;
 				m->row = ROW_LANGUAGE;
@@ -286,37 +374,12 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 			}
 			return 0;
 		}
-		if ((game_at == 1 && (pressed & K_DOWN)) || (game_at == 2 && (pressed & K_UP))) {
-			m->on_item = ON_PAUSE;
-			m->hold = keys;
-			m->sound = click(where);
-			if (game_at == 2) *game_keys = keys;    /* the game goes back to Title */
-			return 0;
-		}
-		m->hold &= keys;
-		*game_keys = keys & ~m->hold;
-		return 0;
-	}
-	if (m->on_item) {
-		if (pressed & K_UP) {
-			show_cursor(m, g);
-			m->on_item = NONE;
-			m->hold = keys;
-			m->sound = click(where);
-		} else if (pressed & CONFIRM) {
-			m->open = 1;
-			m->row = ROW_LANGUAGE;
-			m->sound = click(where);
-			return 1;
-		}
-		return 0;
-	}
-	if (where == ON_TITLE && (pressed & K_DOWN)) {
-		if (zg_geti(g, TITLE_CHOICE, R_I) == 3) {
+		if ((game_at == above && (pressed & K_DOWN)) || (game_at == above + 1 && (pressed & K_UP))) {
 			m->on_item = where;
-			hide_cursor(m, g, TITLE_CURSORS + 3);
+			if (where == ON_TITLE) hide_cursor(m, g, TITLE_CURSORS + above);
 			m->hold = keys;
 			m->sound = click(where);
+			if (game_at > above) *game_keys = keys; /* the game goes back one */
 			return 0;
 		}
 	}
@@ -417,9 +480,7 @@ void menu_draw(PortMenu *m, ZgGame *g, Surface *dst)
 	const int where = place(g);
 	if (!where) return;
 	if (where == ON_TITLE) {
-		const char *name = g->language == ZG_JAPANESE ? "オプション" : "Options";
-		words(dst, TITLE_X, TITLE_Y, 30, gfx_rgb(255, 255, 255), name);
-		if (m->on_item == ON_TITLE) draw_our_cursor(m, g, dst, TITLE_CURSOR_Y);
+		if (m->on_item == ON_TITLE) draw_our_cursor(m, g, dst, TITLE_OUR_Y + TITLE_CURSOR_DOWN);
 	} else if (m->cursor == PAUSE_CURSOR) {
 		const int game_at = zg_geti(g, PAUSE_CURSOR, R_I);
 		const int line = m->on_item ? PAUSE_OUR_LINE : game_at >= PAUSE_OUR_LINE ? game_at + 1 : game_at;

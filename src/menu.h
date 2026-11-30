@@ -1,6 +1,6 @@
 /* The port's own menus. Options (as in the HCL port): LANGUAGE, MUSIC, BACK,
- * added under the game's own title menu, and in its pause menu above Quit, in
- * the pause menu's own lettering. And, when the port has
+ * added above Quit in the game's own title menu and pause menu, in the
+ * lettering of each. And, when the port has
  * stages of its own to offer, the title's "User Stage" first asks which: the
  * game's sample stage, stage 1 mirrored, or the extra level. The game's scripts
  * are not changed: while the cursor is on the added line, or one of these is
@@ -20,8 +20,8 @@ typedef struct {
 	int changed;            /* settings to be saved */
 	int have_back;
 	uint16_t back[640 * 480];       /* the picture behind the open menu */
-	long lettered;          /* the load (g->loads) whose pause picture has
-	                         * been given its Options line */
+	long lettered;          /* the load (g->loads) whose menu has been
+	                         * given its Options line */
 	/* what to offer under User Stage; set after menu_init */
 	const char *level;      /* the extra level's recipe; NULL: not offered */
 	int mirror;             /* offer stage 1 mirrored */
@@ -36,7 +36,7 @@ void menu_init(PortMenu *m, int music);
  * is open and the game must not step; otherwise *game_keys is what it may see. */
 int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys);
 
-/* Call after the picture's steps: adds our line, or draws the open options. */
+/* Call after the picture's steps: draws our cursor, or the open options. */
 void menu_draw(PortMenu *m, ZgGame *g, Surface *dst);
 
 #endif

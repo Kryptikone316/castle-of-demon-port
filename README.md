@@ -18,7 +18,7 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Signs (Japanese; English if a translation file is present), saving, pause | |
 | Enemies, particles, the wave effect, screen fades | |
 | Sound: the game's effects and music (handheld build) | |
-| An Options entry (language, music volume) on the title menu, and in the pause menu above Quit, in that menu's lettering | |
+| An Options entry (language, music volume) above Quit in the title menu and the pause menu, in each menu's lettering | |
 | Stage 1 Mirrored (on the PC build) | Stage 1 Mirrored played by a person, and on the handheld |
 | Stage 1 Reimagined, an extra level of the port's own (on the PC build) | The extra level played by a person, and on the handheld |
 
@@ -35,7 +35,9 @@ presses, on the PC build and on the MIPS build under QEMU: the steady logo; stag
 walking, attacking and jumping; the start of the Demo Stage; and the ending screen. Waving
 lettering was checked on its own: each of three of the original's frames is reproduced exactly
 by one setting of the wave. On the title screen the differences are the stars, which fall at
-random, the menu cursor (deliberately half transparent, see below) and the added Options line.
+random, the menu cursor (deliberately half transparent, see below) and the added Options line
+(with it, Start, Continue and User Stage sit one line higher; the word is put together, as the
+game loads, from letters in the player's own copy of the title art).
 
 The original's readme says Shift jumps and Z attacks; its scripts do the opposite (Z jumps,
 Shift attacks and chooses in menus), and the port follows the scripts. On the handheld, A jumps
