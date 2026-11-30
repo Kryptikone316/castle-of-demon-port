@@ -14,10 +14,14 @@
  *   legend C TILE                 what the character C means in drawings
  *   draw X Y                      the lines up to "end" are rows of tiles from
  *                                 X,Y; '.' leaves a tile as it is
- *   move SLOT X Y                 put original object SLOT at X,Y, also if a
- *                                 take has placed it already
+ *   move SLOT X Y                 put original object SLOT at X,Y; one a take
+ *                                 has placed keeps what the take made of it
  *   give SCRIPT X Y               put the next object not yet used that runs
  *                                 stage 1's script SCRIPT at X,Y
+ *                                 (for both, X,Y is the square the object's
+ *                                 foot is in: a slime half a square high sits
+ *                                 low in it, a thing two high reaches into the
+ *                                 square above)
  * Objects not placed are taken out of the stage. Where the borders round the
  * areas are no way through, they are shut; a recipe with an opening in a floor
  * or side, within the knight's reach, with nothing beyond it, is refused. */
@@ -87,12 +91,20 @@ static int rocky(int t)
 static float as_float(int v) { return (float)v; }
 
 /* put object `e`, as stage 1 has it, with its top left corner at x,y pixels */
+static void stand(ZgGame *g, int e, int x, int y);
+
 static void place(Build *b, int e, int x, int y)
 {
 	ZgGame *g = b->g;
 	if (b->used[e]) { complain(b, "an object is placed twice"); return; }
 	b->used[e] = 1;
 	memcpy(g->obj[e], b->orig[e], ZG_RECORD);
+	stand(g, e, x, y);
+}
+
+/* where an object begins and now is, all else about it left as it is */
+static void stand(ZgGame *g, int e, int x, int y)
+{
 	zg_seti(g, e, R_INITX, x);
 	zg_seti(g, e, R_INITY, y);
 	zg_setf(g, e, R_XPOS, as_float(x));
@@ -330,8 +342,12 @@ static void run(Build *b, FILE *f)
 			}
 			if (e > LAST_PLACED || !is_placeable(b, e)) complain(b, "no such object left");
 			else {
-				b->used[e] = 0;
-				place(b, e, v[1] * 32, v[2] * 32);
+				const int high = orig_word(b, e, R_HEIGHT);
+				const int py = v[2] * 32 + (high > 0 && high <= 64 ? 32 - high : 0);
+				/* (a mirrored take turns a sideways gas round: moving it
+				 * must not undo that) */
+				if (b->used[e]) stand(b->g, e, v[1] * 32, py);
+				else place(b, e, v[1] * 32, py);
 			}
 		} else {
 			complain(b, "not understood");

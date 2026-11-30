@@ -336,7 +336,7 @@ give 80  92   8
 give 80  92   9
 give 80  97  10
 give 80  76  10
-give 67 105  10
+give 67 105  11
 
 # sign 8 stood in the part of the mountains that is gone: to the way into them
 move 187 150  63
@@ -446,3 +446,15 @@ fill  94  87  1 1  166
 # ember lake: a coin hung where only a fall through the roof could reach it;
 # it is now over a ledge
 move 232  45 134
+
+# ------------------------------------------------ monsters and traps moved
+# where a change to the ground left them wrong
+move 494  89  92          # gas rising in the maze: a step was set just over it
+move 428  74 145          # gas from a wall: the way out was cut where its wall was
+move 613 144  65          # the iron balls' drain in the peaks: on the new floor
+# falling spikes stay where they land (and hurt whoever passes): not on to
+# steps that are climbed. Each hangs from a ceiling, as in stage 1, as far over
+# its floor as before
+move 532  45 103          # (were over the saw blades' shaft)
+move 533  39 101
+move 477  46  95          # (was over a step of the widened chute)
