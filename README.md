@@ -1,4 +1,4 @@
-# Castle of Demon, SF3500 port (work in progress)
+# Castle of Demon for the Datafrog SF3500
 
 A port of **悪魔の城 (Akuma no Shiro, "Castle of Demon") 1.02** by **nemoj** (2005, freeware) to the
 Datafrog SF3500 handheld (MIPS, TreeFrogUI).
@@ -7,21 +7,28 @@ The original is a Windows program running on nemoj's ZG-Engine 1.6.3. This repos
 rewrite of the parts of that engine the game needs, in C, which runs the game's own data files.
 It is not made or endorsed by nemoj. **No game files are in this repository.**
 
+## Playing it
+
+The download on the [releases page](https://github.com/Kryptikone316/castle-of-demon-port/releases/latest)
+is ready to play: it includes the game's original archive, unchanged, with the author's readme.
+Unpack it into the card's `roms/ports/` folder and start **Castle of Demon** from the Ports list.
+`package-src/README.txt` (in the download as `README.txt`) has the controls, the extra stages, the
+languages and the files the port writes. The game is free; the package must not be sold.
+
 ## State
 
-| Works | Not yet confirmed |
-|---|---|
-| Reading the game straight from its original ZIP archive | A person playing stage 1 through on the handheld |
-| Startup logo, title screen, menu, Continue, User Stage, the ending | The latest changes on the handheld |
-| Stage maps, the camera, the health display | |
-| The knight: walking, jumping, attacking, collision with walls, floors and objects | |
-| Signs (Japanese, or a translation if its file is present), saving, pause | |
-| Enemies, particles, the wave effect, screen fades | |
-| Sound: the game's effects and music (handheld build) | |
-| An Options entry (language, music volume) above Quit in the title menu and the pause menu, in each menu's lettering | |
-| Eleven languages for the signs and the port's own menus (on the PC build) | The new languages read by native speakers, and on the handheld |
-| Stage 1 Mirrored (on the PC build) | Stage 1 Mirrored played by a person, and on the handheld |
-| Stage 1 Reimagined, an extra level of the port's own (on the PC build) | The extra level played by a person, and on the handheld |
+The port's author has played it on the SF3500 and reports it working; the last session's log shows
+about 27 minutes of Stage 1 Reimagined at 28.6 to 30.1 pictures a second, 1.4% of them late, with
+the sound never running dry and a clean exit.
+
+In it: the startup logo, title screen and menus, Continue, User Stage and the ending; stage 1's
+maps, camera and health display; the knight's movement, attacks and collisions; signs, saving and
+pause; enemies, particles, the wave effect and fades; sound and music; an Options entry above Quit
+in the title and pause menus, in each menu's lettering; eleven languages for the signs and the
+port's own menus; Stage 1 Mirrored and Stage 1 Reimagined.
+
+Not confirmed: devices other than the SF3500, and the translations other than English by native
+speakers.
 
 Every script command and variable the game uses is handled, except one that only tells the
 Windows engine to skip pictures on a slow PC. Enemies and most particles have had stress tests
@@ -113,6 +120,7 @@ them: the same check finds one drop there with no way back, in the western caves
 
 The handheld build needs a Codescape `mips-mti-linux-gnu` toolchain from Buildroot with a glibc
 sysroot; point `SF3500_TC` at its `host` folder. It links only libc, libm, libdl and libpthread.
+After it, `./package.sh <2934-akumanoshiro.zip> [boxart.png]` assembles the ready-to-play download.
 
 `tools/reach.c` checks that stage 1 can be finished: it searches for routes with the game's own
 engine, replays them with every object present and only the knight's damage switched off, then
@@ -155,6 +163,7 @@ Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder
 | `src/level.c`, `levels/` | the extra level: its builder and its recipe |
 | `lang/` | translations of the signs (unofficial: see `lang/README.md`) |
 | `docs/ENGINE-NOTES.md` | the data formats and engine behaviour |
+| `package-src/`, `package.sh` | the player's readme, notices, licences and launch scripts; assembles the download |
 
 Some research scripts need local reference material that is not distributable and so is not here:
 a disassembly of the game's `zg.exe` (`re/zg.asm`, from `objdump -d -M intel --no-show-raw-insn`)

@@ -1,0 +1,21 @@
+Castle of Demon (akuma no shiro) 1.02
+  Original game (c) 2005 nemoj. Freeware; the author keeps the copyright and asks that the readme go with any copy
+  (it is inside the unchanged archive in gamedata/, and copied as readme-akumanoshiro.txt). Sound effects:
+  ザ・マッチメイカァズ (credited in the readme).
+
+Castle of Demon for the SF3500 (this port: engine, menus, extra stages, tools, packaging)
+  (c) 2026 AthruZ (Kryptikone316), MIT licence (port-mit.txt). The licence does not cover the game or the
+  translations of its text in lang/, which are unofficial and will be removed if nemoj asks.
+
+Linked in
+  stb_image, Sean Barrett and others, public domain or MIT (stb_image.txt).
+  dr_mp3, David Reid, based on minimp3 by lieff, public domain or MIT-0 (dr_mp3.txt).
+  font8x8 basic table, Daniel Hepper, public domain (font8x8.txt).
+
+Letter pictures
+  Noto Sans CJK Bold, (c) 2014-2021 Adobe, SIL OFL 1.1 (OFL-NotoSansCJK.txt).
+  Noto Sans Bold, Copyright 2015 Google LLC, SIL OFL 1.1 (OFL-NotoSans.txt).
+
+SF3500 layer
+  The display, audio and gamepad glue (source: src/sf3500/) is derived from TreeFrogUI's pico286 SF3000 patch and
+  picoarch's SF3000 code.

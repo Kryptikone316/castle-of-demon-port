@@ -13,3 +13,6 @@ __pycache__/
 # saves hold copies of the game's data
 *.dat
 *.dat.new
+
+# release packages
+/dist/
