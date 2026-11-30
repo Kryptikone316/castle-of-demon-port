@@ -4,7 +4,8 @@
  * Prints scene changes, sound requests and, with watch="id:var,...", values.
  * COD_WAV=file writes the sound the game would make.
  * COD_MENU=1 adds the port's Options entry (off, so pictures can be compared
- * with the original's). */
+ * with the original's); with it, COD_LEVEL_FILE=recipe offers that level
+ * under User Stage. COD_LEVEL=recipe rebuilds stage 1 from the start. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,7 +65,10 @@ int main(int argc, char **argv)
 		unsigned held = keys_at(argv[3], s), for_game = held;
 		int frozen = 0;
 		if (getenv("COD_MENU")) {
-			if (s == 1) menu_init(&menu, 100);
+			if (s == 1) {
+				menu_init(&menu, 100);
+				menu.level = getenv("COD_LEVEL_FILE");
+			}
 			frozen = menu_step(&menu, &g, held, &for_game);
 			if (menu.open != 0 && menu.changed) {
 				printf("step %ld: options: language %d music %d\n", s, g.language, menu.music);

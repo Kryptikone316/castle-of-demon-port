@@ -1,10 +1,13 @@
 #include "menu.h"
 
+#include <stdio.h>
 #include <string.h>
 
-enum { SCENE_TITLE = 2 };
+enum { SCENE_TITLE = 2, SCENE_USERSTAGE = 4, SCENE_STAGE1 = 5 };
 enum { NONE, ON_TITLE, ON_PAUSE };
 enum { ROW_LANGUAGE, ROW_MUSIC, ROW_BACK, ROWS };
+enum { PICK_DEMO, PICK_LEVEL, PICK_CONTINUE, PICK_BACK, PICKS };
+enum { TITLE_USER_STAGE = 2 };  /* its place in the title's list */
 
 /* the game's own objects */
 enum {
@@ -67,6 +70,29 @@ static void change(PortMenu *m, ZgGame *g, int row, int by)
 	}
 }
 
+/* the list under User Stage; Continue only when there is a save to go on from */
+static int picks(const PortMenu *m, int *list)
+{
+	int n = 0;
+	list[n++] = PICK_DEMO;
+	list[n++] = PICK_LEVEL;
+	if (m->can_continue) list[n++] = PICK_CONTINUE;
+	list[n++] = PICK_BACK;
+	return n;
+}
+
+/* Does what the title's script would (it only changes the scene or loads), the
+ * extra level being in force from here until the title is back. */
+static void pick(PortMenu *m, ZgGame *g, int what)
+{
+	static const char *const said[PICKS] = { "Demo Stage", "Stage 1 Reimagined", "Continue Reimagined", "" };
+	fprintf(stderr, "chosen: %s\n", said[what]);
+	g->level = what == PICK_DEMO ? NULL : m->level;
+	if (what == PICK_DEMO) g->next_scene = SCENE_USERSTAGE;
+	else if (what == PICK_LEVEL) g->next_scene = SCENE_STAGE1;
+	else g->load_slot = 0 + 1;      /* the title's Continue is slot 0 too */
+}
+
 int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 {
 	const unsigned pressed = keys & ~m->last;
@@ -79,6 +105,27 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 	if (where == ON_TITLE && zg_geti(g, TITLE_COPYRIGHT, R_INITY) < COPYRIGHT_Y) {
 		zg_seti(g, TITLE_COPYRIGHT, R_INITY, COPYRIGHT_Y);
 		zg_setf(g, TITLE_COPYRIGHT, R_YNPOS, (float)COPYRIGHT_Y);
+	}
+
+	if (m->choosing) {
+		int list[PICKS];
+		const int n = picks(m, list);
+		if (pressed & (K_UP | K_DOWN)) {
+			m->row = (m->row + ((pressed & K_DOWN) ? 1 : n - 1)) % n;
+			m->sound = click(where);
+		}
+		const int chosen = (pressed & CONFIRM) ? list[m->row] : -1;
+		if ((pressed & CANCEL) || chosen >= 0) {
+			m->choosing = 0;
+			m->have_back = 0;
+			m->hold = keys;
+			if (chosen >= 0) m->sound = click(where);
+			if (chosen >= 0 && chosen != PICK_BACK) {
+				pick(m, g, chosen);
+				return 0;       /* one step, no keys: it takes effect */
+			}
+		}
+		return 1;
 	}
 
 	if (m->open) {
@@ -103,6 +150,20 @@ int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys)
 			m->hold = keys;         /* what closed it does nothing more */
 		}
 		return 1;
+	}
+
+	if (m->level && where == ON_TITLE) {
+		/* the title's own Start and Continue are stage 1 as it was */
+		if (!g->next_scene && !g->load_slot) g->level = NULL;
+		if (!m->on_item && (pressed & K_B1) && zg_geti(g, TITLE_CHOICE, R_I) == TITLE_USER_STAGE) {
+			g->level = m->level;
+			m->can_continue = zg_save_exists(g, 0);
+			g->level = NULL;
+			m->choosing = 1;
+			m->row = 0;
+			m->sound = click(where);
+			return 1;
+		}
 	}
 
 	if (m->on_item && where != m->on_item) {       /* that menu has gone */
@@ -190,17 +251,40 @@ static void draw_options(PortMenu *m, const ZgGame *g, Surface *dst)
 	words(dst, (dst->w - zg_text_width(16, help)) / 2, 390, 16, gfx_rgb(220, 220, 255), help);
 }
 
+static void draw_choices(const PortMenu *m, const ZgGame *g, Surface *dst)
+{
+	const int japanese = g->language == ZG_JAPANESE;
+	const char *name[PICKS] = { japanese ? "デモステージ" : "Demo Stage",
+	                            japanese ? "ステージ1 再構築版" : "Stage 1 Reimagined",
+	                            japanese ? "再構築版のつづきから" : "Continue Reimagined",
+	                            japanese ? "戻る" : "Back" };
+	const char *title = japanese ? "ユーザーステージ" : "User Stage";
+	int list[PICKS];
+	const int n = picks(m, list);
+	words(dst, (dst->w - zg_text_width(30, title)) / 2, 130, 30, gfx_rgb(255, 255, 255), title);
+	for (int row = 0; row < n; row++) {
+		const int y = 205 + 52 * row;
+		const uint16_t colour = row == m->row ? gfx_rgb(255, 230, 80) : gfx_rgb(255, 255, 255);
+		if (row == m->row) words(dst, 160, y, 30, colour, ">");
+		words(dst, 192, y, 30, colour, name[list[row]]);
+	}
+	const char *help = japanese ? "B 決定   A 戻る" : "B OK    A back";
+	words(dst, (dst->w - zg_text_width(16, help)) / 2, 424, 16, gfx_rgb(220, 220, 255), help);
+}
+
 void menu_draw(PortMenu *m, ZgGame *g, Surface *dst)
 {
-	if (m->open) {
+	if (m->open || m->choosing) {
 		if (!m->have_back) {            /* keep the picture, dimmed */
-			gfx_fade(dst, -20);
+			/* the list lies over the title's own words: dim those more */
+			gfx_fade(dst, m->choosing ? -28 : -20);
 			memcpy(m->back, dst->px, sizeof(m->back));
 			m->have_back = 1;
 		} else {
 			memcpy(dst->px, m->back, sizeof(m->back));
 		}
-		draw_options(m, g, dst);
+		if (m->choosing) draw_choices(m, g, dst);
+		else draw_options(m, g, dst);
 		return;
 	}
 	const int where = place(g);

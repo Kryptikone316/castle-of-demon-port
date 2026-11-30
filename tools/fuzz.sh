@@ -26,7 +26,10 @@ int main(int argc, char **argv)
 	for (long i = 0; i < steps && !g.quit; i++) {
 		if (rand() % 12 == 0) keys = (unsigned)rand() & (K_UP | K_RIGHT | K_DOWN | K_LEFT | K_B1 | K_B2 | (rand() % 20 ? 0 : K_B3));
 		static PortMenu menu; unsigned for_game;
-		if (!i) menu_init(&menu, 100);
+		if (!i) {
+			menu_init(&menu, 100);
+			menu.level = "levels/reimagined.lvl";   /* offered under User Stage */
+		}
 		if (!menu_step(&menu, &g, keys, &for_game)) zg_game_step(&g, for_game, (i & 1) ? &s : NULL);
 		else g.naudio = 0;
 		if (i & 1) menu_draw(&menu, &g, &s);

@@ -1,7 +1,9 @@
-/* The port's Options entry (as in the HCL port): LANGUAGE, MUSIC, BACK, added
- * under the game's own title menu and pause menu. The game's scripts are not
- * changed: while the cursor is on the added line, or the options are open,
- * the keys are simply not passed on. */
+/* The port's own menus. Options (as in the HCL port): LANGUAGE, MUSIC, BACK,
+ * added under the game's own title menu and pause menu. And, when the port's
+ * extra level is there, the title's "User Stage" first asks which: the game's
+ * sample stage or the extra level. The game's scripts are not changed: while
+ * the cursor is on the added line, or one of these is open, the keys are simply
+ * not passed on. */
 #ifndef MENU_H
 #define MENU_H
 
@@ -16,13 +18,17 @@ typedef struct {
 	int sound;              /* an effect to play (the scene's list), or -1 */
 	int changed;            /* settings to be saved */
 	int have_back;
-	uint16_t back[640 * 480];       /* the picture behind the open options */
+	uint16_t back[640 * 480];       /* the picture behind the open menu */
+	const char *level;      /* the extra level's recipe; NULL: none to offer.
+	                         * Set after menu_init. */
+	int choosing;           /* the list under User Stage is open */
+	int can_continue;       /* the extra level has a save */
 } PortMenu;
 
 void menu_init(PortMenu *m, int music);
 
-/* Call before each game step with the keys held. Returns 1 when the options are
- * open and the game must not step; otherwise *game_keys is what it may see. */
+/* Call before each game step with the keys held. Returns 1 when a menu of ours
+ * is open and the game must not step; otherwise *game_keys is what it may see. */
 int menu_step(PortMenu *m, ZgGame *g, unsigned keys, unsigned *game_keys);
 
 /* Call after the picture's steps: adds our line, or draws the open options. */

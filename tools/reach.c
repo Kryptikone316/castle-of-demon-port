@@ -418,7 +418,7 @@ static void play(const Try *t)
 
 /* Plays the fight by trying many short moves ahead with the game itself and
  * keeping the best: one that lands a hit, else one that gets nearer. */
-static void fight(int boss)
+static int fight_once(int boss)
 {
 	static Try tries[64];
 	int ntries = 0;
@@ -437,6 +437,7 @@ static void fight(int boss)
 	}
 	static Whole now, best;
 	static unsigned short often[512][512];
+	memset(often, 0, sizeof(often));
 	const long from = g.steps;
 	const int start_hp = BOSS_HP(boss);
 	int lowest = start_hp, since_hit = 0, decisions = 0;
@@ -473,7 +474,7 @@ static void fight(int boss)
 			       (int)zg_getf(&g, boss, R_XNPOS) >> 5, (int)zg_getf(&g, boss, R_YNPOS) >> 5,
 			       (int)zg_geti(&g, boss, R_STATE), (int)zg_geti(&g, boss, R_ACTION), left);
 		if (zg_geti(&g, boss, R_STATE) == ZG_DEAD) break;
-		if (since_hit > 1500) break;
+		if (since_hit > 400) break;
 	}
 	const int dead = zg_geti(&g, boss, R_STATE) == ZG_DEAD && g.scene.id != 3;
 	const long died_at = g.steps;
@@ -485,6 +486,23 @@ static void fight(int boss)
 	if (dead || g.scene.id == 3)
 		printf("after the fight: %s (%.0f s after the boss fell)\n",
 		       g.scene.id == 3 ? "THE ENDING is on screen" : "the ending did NOT come", (g.steps - died_at) / 60.0);
+	return dead || g.scene.id == 3;
+}
+
+/* The fighter sees only a little ahead, and after a long fall may not find its
+ * way back; how it fares turns on small things. So a lost fight is tried again
+ * from the same start after a short wait, a few times at most. */
+static void fight(int boss)
+{
+	enum { ATTEMPTS = 5 };
+	static Whole begin;
+	keep(&begin);
+	for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+		put_back(&begin);
+		for (int k = 0; k < attempt * 23; k++) zg_game_step(&g, 0, NULL);
+		printf("boss fight, attempt %d of %d at most:\n", attempt + 1, ATTEMPTS);
+		if (fight_once(boss)) return;
+	}
 }
 
 /* a route: the actions from the start of the stage that touch one target */
@@ -754,6 +772,22 @@ int main(int argc, char **argv)
 	if (start(scene)) return 2;
 	for (int k = 0; k < SETTLE_STEPS; k++) zg_game_step(&g, 0, NULL);
 	find_targets();
+	if (argc > 4 && !strcmp(argv[4], "fight")) {
+		/* only the fight, from the tile in REACH_PUT="x y": for comparing
+		 * one layout of the boss's room with another */
+		int x, y;
+		const char *put = getenv("REACH_PUT");
+		if (!put || sscanf(put, "%d %d", &x, &y) != 2) { fprintf(stderr, "give the knight's tile in REACH_PUT\n"); return 2; }
+		int boss = -1;
+		for (int t = 0; t < ntargets; t++)
+			if (!strcmp(targets[t].name, "BOSS")) boss = targets[t].obj;
+		if (boss < 0) return 2;
+		zg_setf(&g, KNIGHT, R_XNPOS, (float)(x * 32));
+		zg_setf(&g, KNIGHT, R_YNPOS, (float)(y * 32));
+		for (int k = 0; k < 30; k++) zg_game_step(&g, 0, NULL);
+		fight(boss);
+		return 0;
+	}
 	if (argc > 4 && !strcmp(argv[4], "coins")) {
 		/* where the coins are that a finished search never came by */
 		char path[1100];

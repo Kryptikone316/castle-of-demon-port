@@ -97,6 +97,14 @@ void zg_save_wait(void)
 	writing = 0;
 }
 
+int zg_save_exists(const ZgGame *g, int slot)
+{
+	char path[1024];
+	zg_save_wait();
+	save_path(g, slot, path, sizeof(path), "");
+	return access(path, R_OK) == 0;
+}
+
 int zg_save(ZgGame *g, int slot)
 {
 	zg_save_wait();

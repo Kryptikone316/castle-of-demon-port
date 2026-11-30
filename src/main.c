@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "PHL.h"
 #include "data.h"
@@ -163,6 +164,11 @@ int main(int argc, char **argv)
 	if (!sound) fprintf(stderr, "sound: none\n");
 	static PortMenu menu;
 	menu_init(&menu, settings.music);
+	/* the port's extra level, offered under User Stage when its recipe is
+	 * there (beside the translations) */
+	const char *recipe = getenv("COD_LEVEL_FILE") ? getenv("COD_LEVEL_FILE") : "../levels/reimagined.lvl";
+	if (access(recipe, R_OK) == 0) menu.level = recipe;
+	else fprintf(stderr, "no extra level at %s: User Stage is the game's own\n", recipe);
 
 	Surface screen = { SCREEN_W, SCREEN_H, PHL_Framebuffer() };
 	const int64_t period = 1000000000 / PICTURE_RATE;

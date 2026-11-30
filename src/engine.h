@@ -77,6 +77,7 @@ void zg_game_step(ZgGame *g, unsigned keys, Surface *dst);
 int  zg_save(ZgGame *g, int slot);
 int  zg_load(ZgGame *g, int slot);
 void zg_save_wait(void);                /* until a save is on the card */
+int  zg_save_exists(const ZgGame *g, int slot);
 int  zg_change_scene(ZgGame *g, int scene_id);
 void zg_audio(ZgGame *g, int kind, int id, int loop);
 
