@@ -13,20 +13,45 @@
 #include <string.h>
 
 #include "font_msg.h"
+#include "languages.h"
 
 /* the states of the work variable, as ZGE defines them */
 enum { MSG_RESET = -1, MSG_TYPING = 0, MSG_PAGE = 1, MSG_PAUSE = 2, MSG_END = 3 };
 
-static const MsgGlyph *glyph(int size, int cp)
+/* The font is the Japanese cut. Chinese writes some characters differently, and
+ * the cut lacks some Polish and Turkish letters (a second font draws all of those
+ * two languages' Latin, so that no word mixes the two). */
+static const MsgGlyph *forms[MSG_SIZES];
+static int forms_count;
+
+void zg_text_language(int language)
 {
-	int lo = 0, hi = MSG_GLYPHS - 1;
+	const int chinese = language == ZG_CHINESE;
+	const int latin = language == ZG_POLISH || language == ZG_TURKISH;
+	for (int s = 0; s < MSG_SIZES; s++)
+		forms[s] = chinese ? msg_glyphs_zh[s] : latin ? msg_glyphs_latin[s] : NULL;
+	forms_count = chinese ? MSG_GLYPHS_ZH : latin ? MSG_GLYPHS_LATIN : 0;
+}
+
+static const MsgGlyph *find_glyph(const MsgGlyph *table, int count, int cp)
+{
+	int lo = 0, hi = count - 1;
 	while (lo <= hi) {
 		int mid = (lo + hi) / 2;
-		if (msg_glyphs[size][mid].code == cp) return &msg_glyphs[size][mid];
-		if (msg_glyphs[size][mid].code < cp) lo = mid + 1;
+		if (table[mid].code == cp) return &table[mid];
+		if (table[mid].code < cp) lo = mid + 1;
 		else hi = mid - 1;
 	}
 	return NULL;
+}
+
+static const MsgGlyph *glyph(int size, int cp)
+{
+	if (forms_count) {
+		const MsgGlyph *gl = find_glyph(forms[size], forms_count, cp);
+		if (gl) return gl;
+	}
+	return find_glyph(msg_glyphs[size], MSG_GLYPHS, cp);
 }
 
 static int from_cp932(int code)
@@ -107,25 +132,34 @@ static int decode_utf8(const uint8_t *in, long len, uint16_t *out, int max)
 	return n;
 }
 
+/* <lang_dir>/<scene folder>.<code>.txt, if it is there */
+static int load_translation(ZgGame *g, const char *code)
+{
+	char path[1024];
+	snprintf(path, sizeof(path), "%s/%s.%s.txt", g->lang_dir, g->scene.text_name, code);
+	FILE *f = fopen(path, "rb");
+	if (!f) {
+		fprintf(stderr, "text: no %s\n", path);
+		return 0;
+	}
+	static uint8_t buf[ZG_TEXT_MAX * 3];
+	long n = (long)fread(buf, 1, sizeof(buf), f);
+	fclose(f);
+	g->msg.length = decode_utf8(buf, n, g->msg.text, ZG_TEXT_MAX);
+	return 1;
+}
+
 /* The current scene's messages in the chosen language: the port's translation
- * <lang_dir>/<scene folder>.en.txt for English if there is one, else the game's. */
+ * if there is one, else its English one, else the game's own Japanese. */
 static void load_text(ZgGame *g)
 {
 	ZgMessage *m = &g->msg;
 	m->text_scene = g->scene.id;
 	m->length = 0;
-	if (g->language == ZG_ENGLISH && g->lang_dir && g->scene.text_name[0]) {
-		char path[1024];
-		snprintf(path, sizeof(path), "%s/%s.en.txt", g->lang_dir, g->scene.text_name);
-		FILE *f = fopen(path, "rb");
-		if (f) {
-			static uint8_t buf[ZG_TEXT_MAX * 3];
-			long n = (long)fread(buf, 1, sizeof(buf), f);
-			fclose(f);
-			m->length = decode_utf8(buf, n, m->text, ZG_TEXT_MAX);
-			return;
-		}
-		fprintf(stderr, "text: no %s, showing the game's Japanese\n", path);
+	const char *code = zg_languages[g->language].file;
+	if (code && g->lang_dir && g->scene.text_name[0]) {
+		if (load_translation(g, code)) return;
+		if (g->language != ZG_ENGLISH && load_translation(g, zg_languages[ZG_ENGLISH].file)) return;
 	}
 	if (g->scene.text)
 		m->length = decode_cp932(g->scene.text, g->scene.text_len, m->text, ZG_TEXT_MAX);
@@ -370,6 +404,7 @@ void zg_msg_show(ZgGame *g, int obj, int id, int state_var)
 		new_page(g, obj);
 		state = MSG_TYPING;
 	}
+	zg_text_language(g->language);
 	if (state == MSG_TYPING) {
 		if (m->new_page) {
 			m->new_page = 0;

@@ -15,10 +15,11 @@ It is not made or endorsed by nemoj. **No game files are in this repository.**
 | Startup logo, title screen, menu, Continue, User Stage, the ending | The latest changes on the handheld |
 | Stage maps, the camera, the health display | |
 | The knight: walking, jumping, attacking, collision with walls, floors and objects | |
-| Signs (Japanese; English if a translation file is present), saving, pause | |
+| Signs (Japanese, or a translation if its file is present), saving, pause | |
 | Enemies, particles, the wave effect, screen fades | |
 | Sound: the game's effects and music (handheld build) | |
 | An Options entry (language, music volume) above Quit in the title menu and the pause menu, in each menu's lettering | |
+| Eleven languages for the signs and the port's own menus (on the PC build) | The new languages read by native speakers, and on the handheld |
 | Stage 1 Mirrored (on the PC build) | Stage 1 Mirrored played by a person, and on the handheld |
 | Stage 1 Reimagined, an extra level of the port's own (on the PC build) | The extra level played by a person, and on the handheld |
 
@@ -27,8 +28,18 @@ Windows engine to skip pictures on a slow PC. Enemies and most particles have ha
 and a look at test pictures but have not been compared with the original. Saves use the port's
 own format. Sign and Options text is drawn with the port's own font, so its layout is close to,
 not identical to, the original's Windows fonts. Settings are kept in `system.ini` beside the
-game archive (`language=english` or `japanese`, `music=` 0 to 100); an English translation of
-the game's text is not part of this repository.
+game archive (`language=english`, `japanese` or one of the codes below, `music=` 0 to 100);
+translations of the game's text are not part of this repository.
+
+The languages are those TreeFrogUI offers, less Arabic (the text here is drawn left to right,
+one character at a time): English, Japanese, German (`de_DE`), Spanish (`es_ES`), French
+(`fr_FR`), Italian (`it_IT`), Polish (`pl_PL`), Brazilian Portuguese (`pt_BR`), Russian
+(`ru_RU`), Turkish (`tr_TR`) and simplified Chinese (`zh_CN`). All but English and Japanese
+are drafts that no native speaker has looked over. The port's own menu words are in
+`src/languages.h`. A translation of the signs is a file `<lang_dir>/stage1.<code>.txt`
+(`de`, `es`, `fr`, `it`, `pl`, `pt_BR`, `ru`, `tr`, `zh_CN`), UTF-8, with the marks of the
+game's own message files; without it the English one is shown, and without that the
+Japanese. The title and pause menus are the game's pictures and stay in English.
 
 Compared with the original running under Wine, these are pixel-identical, from scripted key
 presses, on the PC build and on the MIPS build under QEMU: the steady logo; stage 1's opening,
@@ -116,6 +127,15 @@ explores a few areas from a square in about a minute (then `tools/ways.py`),
 `reach <game.zip> 5 <folder> areas` walks it area by area, asking of each pair the way back and
 on, and `REACH_PUT="x y"` tests the way out of a dead end (see the comments in the file). Its boss fighter looks only a little way ahead; a lost fight is tried
 again, up to five times.
+
+`tools/signfit.c` types out every sign in every language with the game's own engine and
+reports text that would fall off the board, or lines the board's width wraps; build it like the
+test runner and run `signfit <game.zip> <translations folder> [pictures folder]`.
+
+The font in `src/font_msg.h` is made by `python3 tools/bakefont.py <unpacked game> <translation
+files>`, from Noto Sans CJK Bold and, for Polish and Turkish, Noto Sans Bold (`COD_FONT` and
+`COD_FONT_LATIN` name the files). Latin letters to U+017F and Russian ones are always
+included; for new Japanese or Chinese characters it has to be run again.
 
 `tools/test.sh` plays scripted key presses and saves pictures; `tools/fuzz.sh` plays every scene
 with random keys under AddressSanitizer. Both take the game archive from `COD_ZIP` or `gamedata/`.

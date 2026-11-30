@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "languages.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -215,7 +216,7 @@ static void show_cursor(PortMenu *m, ZgGame *g)
 static void change(PortMenu *m, ZgGame *g, int row, int by)
 {
 	if (row == ROW_LANGUAGE) {
-		g->language = g->language == ZG_ENGLISH ? ZG_JAPANESE : ZG_ENGLISH;
+		g->language = (g->language + (by < 0 ? ZG_LANGUAGES - 1 : 1)) % ZG_LANGUAGES;
 		g->msg.open = 0;        /* a sign's text is read again */
 		m->changed = 1;
 	} else if (row == ROW_MUSIC) {
@@ -411,9 +412,17 @@ static void draw_our_cursor(PortMenu *m, ZgGame *g, Surface *dst, int y)
 	zg_setf(g, c, R_YDWPOS, was_y);
 }
 
+/* Names from x = 192 and, `gap` further on, their values; both move left when a
+ * language's words would otherwise run off the picture. */
+static int left_edge(const Surface *dst, int widest)
+{
+	const int x = dst->w - 16 - widest;
+	return x < 192 ? x : 192;
+}
+
 static void draw_options(PortMenu *m, const ZgGame *g, Surface *dst)
 {
-	const int japanese = g->language == ZG_JAPANESE;
+	const char *const *said = zg_languages[g->language].words;
 	char music[8];
 	const int level = m->music;
 	int n = 0;
@@ -423,51 +432,56 @@ static void draw_options(PortMenu *m, const ZgGame *g, Surface *dst)
 	music[n++] = '%';
 	music[n] = 0;
 
-	const char *name[ROWS] = { japanese ? "言語" : "Language", japanese ? "音楽" : "Music",
-	                           japanese ? "戻る" : "Back" };
-	const char *value[ROWS] = { japanese ? "日本語" : "English", music, "" };
-	const char *title = japanese ? "オプション" : "Options";
-	words(dst, (dst->w - zg_text_width(30, title)) / 2, 130, 30, gfx_rgb(255, 255, 255), title);
+	const char *name[ROWS] = { said[W_LANGUAGE], said[W_MUSIC], said[W_BACK] };
+	const char *value[ROWS] = { zg_languages[g->language].name, music, "" };
+	words(dst, (dst->w - zg_text_width(30, said[W_OPTIONS])) / 2, 130, 30, gfx_rgb(255, 255, 255), said[W_OPTIONS]);
+	int gap = 200, widest = 0;
+	for (int row = 0; row < ROWS; row++)
+		if (value[row][0] && zg_text_width(30, name[row]) + 32 > gap) gap = zg_text_width(30, name[row]) + 32;
+	for (int row = 0; row < ROWS; row++)
+		if (gap + zg_text_width(30, value[row]) > widest) widest = gap + zg_text_width(30, value[row]);
+	const int x = left_edge(dst, widest);
 	for (int row = 0; row < ROWS; row++) {
 		const int y = 205 + 52 * row;
 		const uint16_t colour = row == m->row ? gfx_rgb(255, 230, 80) : gfx_rgb(255, 255, 255);
-		if (row == m->row) words(dst, 160, y, 30, colour, ">");
-		words(dst, 192, y, 30, colour, name[row]);
-		words(dst, 392, y, 30, colour, value[row]);
+		if (row == m->row) words(dst, x - 32, y, 30, colour, ">");
+		words(dst, x, y, 30, colour, name[row]);
+		words(dst, x + gap, y, 30, colour, value[row]);
 	}
-	const char *help = japanese ? "←→ 変更   B 決定   A 戻る" : "Left/Right change    B OK    A back";
+	const char *help = said[W_HELP_OPTIONS];
 	words(dst, (dst->w - zg_text_width(16, help)) / 2, 390, 16, gfx_rgb(220, 220, 255), help);
 }
 
 static void draw_choices(const PortMenu *m, const ZgGame *g, Surface *dst)
 {
-	const int japanese = g->language == ZG_JAPANESE;
-	const char *name[PICKS] = { japanese ? "デモステージ" : "Demo Stage",
-	                            japanese ? "ステージ1 再構築版" : "Stage 1 Reimagined",
-	                            japanese ? "ステージ1 左右反転版" : "Stage 1 Mirrored",
-	                            japanese ? "再構築版のつづきから" : "Continue Reimagined",
-	                            japanese ? "反転版のつづきから" : "Continue Mirrored",
-	                            japanese ? "戻る" : "Back" };
-	const char *title = japanese ? "ユーザーステージ" : "User Stage";
+	static const int word[PICKS] = { W_DEMO, W_REIMAGINED, W_MIRRORED, W_CONTINUE_REIMAGINED,
+	                                 W_CONTINUE_MIRRORED, W_BACK };
+	const char *const *said = zg_languages[g->language].words;
 	int list[PICKS];
 	const int n = picks(m, list);
-	words(dst, (dst->w - zg_text_width(30, title)) / 2, 90, 30, gfx_rgb(255, 255, 255), title);
+	words(dst, (dst->w - zg_text_width(30, said[W_USER_STAGE])) / 2, 90, 30, gfx_rgb(255, 255, 255),
+	      said[W_USER_STAGE]);
+	int widest = 0;
+	for (int i = 0; i < PICKS; i++)
+		if (zg_text_width(30, said[word[i]]) > widest) widest = zg_text_width(30, said[word[i]]);
+	const int x = left_edge(dst, widest);
 	for (int row = 0; row < n; row++) {
 		const int y = 156 + 46 * row;   /* room for six */
 		const uint16_t colour = row == m->row ? gfx_rgb(255, 230, 80) : gfx_rgb(255, 255, 255);
-		if (row == m->row) words(dst, 160, y, 30, colour, ">");
-		words(dst, 192, y, 30, colour, name[list[row]]);
+		if (row == m->row) words(dst, x - 32, y, 30, colour, ">");
+		words(dst, x, y, 30, colour, said[word[list[row]]]);
 	}
-	const char *help = japanese ? "B 決定   A 戻る" : "B OK    A back";
+	const char *help = said[W_HELP_CHOOSER];
 	words(dst, (dst->w - zg_text_width(16, help)) / 2, 436, 16, gfx_rgb(220, 220, 255), help);
 }
 
 void menu_draw(PortMenu *m, ZgGame *g, Surface *dst)
 {
+	zg_text_language(g->language);
 	if (m->open || m->choosing) {
 		if (!m->have_back) {            /* keep the picture, dimmed */
-			/* the list lies over the title's own words: dim those more */
-			gfx_fade(dst, m->choosing ? -28 : -20);
+			/* over the title's own words, dim those more */
+			gfx_fade(dst, m->choosing || g->scene.id == SCENE_TITLE ? -28 : -20);
 			memcpy(m->back, dst->px, sizeof(m->back));
 			m->have_back = 1;
 		} else {

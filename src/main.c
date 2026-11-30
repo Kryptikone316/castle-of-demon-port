@@ -10,6 +10,7 @@
 #include "data.h"
 #include "engine.h"
 #include "menu.h"
+#include "languages.h"
 #include "sound.h"
 
 #define PICTURE_RATE 30
@@ -41,14 +42,35 @@ static unsigned read_keys(int scene)
  * are written with the defaults (English, music 100%) on the first run. */
 typedef struct { int language, music; } Settings;
 
+/* English and Japanese keep their first names in the file; the others go by
+ * their codes (languages.h) */
+static const char *language_word(int language)
+{
+	return language == ZG_ENGLISH ? "english" : language == ZG_JAPANESE ? "japanese"
+	       : zg_languages[language].code;
+}
+
+/* `line` is what follows "language="; anything unknown is English */
+static int language_named(const char *line)
+{
+	const size_t n = strcspn(line, "\r\n \t");
+	for (int i = 0; i < ZG_LANGUAGES; i++) {
+		const char *name = language_word(i), *code = zg_languages[i].code;
+		if ((n == strlen(name) && !memcmp(line, name, n)) || (n == strlen(code) && !memcmp(line, code, n)))
+			return i;
+	}
+	return ZG_ENGLISH;
+}
+
 /* replaced whole, so it is never left half written */
 static void write_settings(Settings set)
 {
 	FILE *f = fopen("system.ini.new", "w");
 	if (!f) return;
-	fprintf(f, "# language=english or language=japanese\r\nlanguage=%s\r\n"
-	        "# music volume, 0 to 100\r\nmusic=%d\r\n",
-	        set.language == ZG_JAPANESE ? "japanese" : "english", set.music);
+	fputs("# language=english, japanese", f);
+	for (int i = ZG_JAPANESE + 1; i < ZG_LANGUAGES; i++) fprintf(f, ", %s", zg_languages[i].code);
+	fprintf(f, "\r\nlanguage=%s\r\n# music volume, 0 to 100\r\nmusic=%d\r\n",
+	        language_word(set.language), set.music);
 	if (fclose(f) != 0 || rename("system.ini.new", "system.ini") != 0)
 		fprintf(stderr, "settings: could not write system.ini\n");
 }
@@ -61,7 +83,7 @@ static Settings read_settings(void)
 	if (f) {
 		while (fgets(line, sizeof(line), f)) {
 			if (!strncmp(line, "language=", 9))
-				set.language = !strncmp(line + 9, "japanese", 8) ? ZG_JAPANESE : ZG_ENGLISH;
+				set.language = language_named(line + 9);
 			else if (!strncmp(line, "music=", 6))
 				set.music = atoi(line + 6);
 		}
@@ -154,7 +176,7 @@ int main(int argc, char **argv)
 	const Settings settings = read_settings();
 	game.language = settings.language;
 	fprintf(stderr, "settings: language %s, music %d%%\n",
-	        game.language == ZG_JAPANESE ? "japanese" : "english", settings.music);
+	        language_word(game.language), settings.music);
 
 	int sound = sound_open() == 0;
 	if (sound) {
@@ -207,7 +229,7 @@ int main(int argc, char **argv)
 				const Settings now = { game.language, menu.music };
 				write_settings(now);
 				fprintf(stderr, "settings: language %s, music %d%%\n",
-				        now.language == ZG_JAPANESE ? "japanese" : "english", now.music);
+				        language_word(now.language), now.music);
 				menu.changed = 0;
 			}
 			if (frozen) continue;

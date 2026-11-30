@@ -21,8 +21,10 @@ ZG-Editor are included.
   the end of the file).
 - `third_party/stb_truetype.h`: stb_truetype by Sean Barrett and others, public domain or MIT;
   used only by `tools/bakefont.c` to make the font below.
-- `font_msg.h`: pictures of the characters the game's signs need, rendered from Noto Sans CJK JP
-  Bold (c) 2014-2021 Adobe, SIL Open Font License 1.1 (`licenses/OFL-NotoSansCJK.txt`).
+- `font_msg.h`: pictures of the characters the signs and the port's menus need, rendered from
+  Noto Sans CJK Bold, Japanese and simplified Chinese cuts (c) 2014-2021 Adobe
+  (`licenses/OFL-NotoSansCJK.txt`), and, for Polish and Turkish, from Noto Sans Bold,
+  copyright 2015 Google LLC (`licenses/OFL-NotoSans.txt`); both SIL Open Font License 1.1.
 - `third_party/font8x8_basic.h`: the font8x8 basic table by Daniel Hepper, public domain.
 - `sf3500/hwdisp.c`, `hwdisp.h`, `joykey.c`, `joykey.h`, `tfenv.h`: display and gamepad glue,
   derived from TreeFrogUI's pico286 SF3000 patch.

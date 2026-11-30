@@ -22,7 +22,11 @@ enum {
 /* a sound request: id is the place in that scene's list of effects or music;
  * for AUDIO_VOLUME, loop holds the new music volume (0..10000) */
 typedef struct { int kind, id, loop, scene; } AudioEvent;
-enum { ZG_ENGLISH, ZG_JAPANESE };
+/* what the signs and the port's menus can be read in; see languages.h */
+enum {
+	ZG_ENGLISH, ZG_JAPANESE, ZG_GERMAN, ZG_SPANISH, ZG_FRENCH, ZG_ITALIAN, ZG_POLISH,
+	ZG_PORTUGUESE, ZG_RUSSIAN, ZG_TURKISH, ZG_CHINESE, ZG_LANGUAGES
+};
 #define ZG_TEXT_MAX 4096
 
 /* the sign message being shown, and the msg_* settings */
@@ -51,7 +55,7 @@ typedef struct {
 	int music;                      /* music playing, -1: none (kept in saves) */
 	int fade;                       /* sScrOut: -31 black .. 31 white over the
 	                                 * finished picture; carries across scenes */
-	int language;                   /* ZG_ENGLISH or ZG_JAPANESE */
+	int language;                   /* ZG_ENGLISH, ZG_JAPANESE... */
 	const char *lang_dir;           /* where the port's translations are */
 	const char *save_dir;           /* NULL: the current folder */
 	const char *level;              /* a recipe (level.c) that rebuilds stage 1,
@@ -101,6 +105,8 @@ void zg_audio(ZgGame *g, int kind, int id, int loop);
 /* message.c */
 /* UTF-8 in the baked font (sizes 10, 16 and 30), for the port's own menus */
 int  zg_text_width(int pixels, const char *text);
+/* which language's shapes to draw characters in (they differ for Chinese) */
+void zg_text_language(int language);
 void zg_text(Surface *dst, int x, int y, int pixels, uint16_t colour, const char *text);
 void zg_msg_setting(ZgGame *g, int op, int a, int b, int c);
 void zg_msg_show(ZgGame *g, int obj, int id, int state_var);
