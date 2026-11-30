@@ -17,16 +17,18 @@ languages and the files the port writes. The game is free; the package must not 
 
 ## State
 
-The port's author has played it on the SF3500 and reports it working; the last session's log shows
-about 27 minutes of Stage 1 Reimagined at 28.6 to 30.1 pictures a second, 1.4% of them late, with
-the sound never running dry and a clean exit.
+The port's author has played it on the SF3500 and reports it working. The longest logged session,
+on the build before the title and pause menus were translated, was about 27 minutes of Stage 1
+Reimagined at 28.6 to 30.1 pictures a second, 1.4% of them late, with the sound never running
+dry and a clean exit. On the current build the author has checked the translated menus: they fit,
+the pause menu changes with the language while paused, the welcome sign's word follows the title
+menu's, and English looks as before.
 
 In it: the startup logo, title screen and menus, Continue, User Stage and the ending; stage 1's
 maps, camera and health display; the knight's movement, attacks and collisions; signs, saving and
 pause; enemies, particles, the wave effect and fades; sound and music; an Options entry above Quit
 in the title and pause menus, in each menu's lettering; eleven languages for the signs and the
-menus; Stage 1 Mirrored and Stage 1 Reimagined. The translated title and pause menus are newer than
-that play and have not been tried on the handheld yet.
+menus; Stage 1 Mirrored and Stage 1 Reimagined.
 
 Not confirmed: devices other than the SF3500, and the translations other than English by native
 speakers.
