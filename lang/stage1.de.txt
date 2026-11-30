@@ -1,0 +1,38 @@
+%flWillkommen in der
+Dämonenburg!!%fm
+Links und Rechts: laufen
+A-Taste: springen
+B-Taste: angreifen
+START: Pause
+Besiegte Monster geben Lebenskraft zurück
+Oben: Schild lesen und speichern
+Zum Laden im Titelmenü Continue wählen%p
+
+Jede Münze gibt 100 Lebenskraft zurück
+Deine Lebenskraft hat keine Obergrenze!!
+
+%fsÜbrigens: Du kannst das Spiel auch ohne Münzen schaffen.%fm%%Spiel gespeichert.
+
+Die Gegner sehen schwach aus,
+aber ihre Treffer tun weh
+Stacheln tun sehr weh%%Spiel gespeichert.
+
+In dieser Burg gibt es einige Wände,
+die man zerstören kann%%Spiel gespeichert.
+
+Vorsicht, Eisenkugeln voraus!!%%Spiel gespeichert.
+
+In dieser Burg gibt es zwei Schatzkammern%%Spiel gespeichert.
+
+Eisböden sind rutschig%%Spiel gespeichert.
+
+Vorsicht, Fallgruben!!%%Spiel gespeichert.
+
+Vorsicht vor Stacheln hinter den Zäunen!!%%Spiel gespeichert.
+
+Der Boss ist nah%%Spiel gespeichert.
+
+↑← Raum des Bosses%%Spiel gespeichert.
+
+Schwing beim Rutschen dein Schwert,
+um anzuhalten%%

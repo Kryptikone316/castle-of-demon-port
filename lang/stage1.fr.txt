@@ -1,0 +1,40 @@
+%flBienvenue au Château
+du Démon !!%fm
+Gauche et droite : se déplacer
+Bouton A : sauter
+Bouton B : attaquer
+START : pause
+Vaincre des monstres rend de la vie
+Haut : lire un panneau et sauvegarder
+Pour charger, choisissez Continue
+à l'écran titre%p
+
+Chaque pièce rend 100 points de vie
+Votre vie n'a pas de limite !!
+
+%fsAu fait, on peut finir le jeu sans ramasser la moindre pièce.%fm%%Partie sauvegardée.
+
+Les ennemis ont l'air faibles,
+mais leurs coups font mal
+Les pics font très mal%%Partie sauvegardée.
+
+Ce château a quelques murs
+que l'on peut briser%%Partie sauvegardée.
+
+Attention aux boules de fer plus loin !!%%Partie sauvegardée.
+
+Ce château a deux salles au trésor%%Partie sauvegardée.
+
+Le sol gelé est glissant%%Partie sauvegardée.
+
+Attention aux fosses !!%%Partie sauvegardée.
+
+Attention aux pics cachés
+derrière les barrières !!%%Partie sauvegardée.
+
+Le boss est proche%%Partie sauvegardée.
+
+↑← Salle du boss%%Partie sauvegardée.
+
+Donnez un coup d'épée en glissant
+pour vous arrêter%%

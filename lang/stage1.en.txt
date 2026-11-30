@@ -1,0 +1,34 @@
+%flWelcome to the Castle of Demon!!%fm
+Left and Right to move
+A button to jump
+B button to attack
+Start to pause
+Defeating monsters restores health
+Press Up to read a sign and save
+To load, choose Continue at the title%p
+
+Each coin restores 100 health
+There is no limit to your health!!
+
+%fsBy the way, you can finish the game without collecting any coins.%fm%%Game saved.
+
+The enemies may look weak, but their hits hurt
+Spikes hurt a lot%%Game saved.
+
+This castle has a few walls you can break%%Game saved.
+
+Watch out for iron balls ahead!!%%Game saved.
+
+This castle has two treasure rooms%%Game saved.
+
+Icy floors are slippery%%Game saved.
+
+Watch out for pitfalls!!%%Game saved.
+
+Watch out for spikes hidden behind the fences!!%%Game saved.
+
+The boss is near%%Game saved.
+
+↑← Boss room%%Game saved.
+
+Swing your sword while sliding to stop%%

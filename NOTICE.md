@@ -1,12 +1,16 @@
 # Credits and third-party material
 
-The MIT licence in `LICENSE` covers this port's own code. It does not cover the game or the
-third-party code listed below, which keep their own terms.
+The MIT licence in `LICENSE` covers this port's own code. It does not cover the game, the
+translations of its text, or the third-party code listed below, which keep their own terms.
 
 ## The game
 悪魔の城 and its graphics, scripts, maps and music are by **nemoj**, who keeps the copyright. The
 game is freeware; its readme asks that the readme go with any copy. Its sound effects are from
 ザ・マッチメイカァズ. None of these files are part of this repository.
+
+## Translations of the signs
+The files in `lang/` are unofficial translations of nemoj's text, to be removed if nemoj asks
+(`lang/README.md`).
 
 ## ZG-Engine
 The engine here is a new implementation written from the behaviour of the game's `zg.exe`

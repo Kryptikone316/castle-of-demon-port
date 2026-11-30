@@ -28,8 +28,10 @@ Windows engine to skip pictures on a slow PC. Enemies and most particles have ha
 and a look at test pictures but have not been compared with the original. Saves use the port's
 own format. Sign and Options text is drawn with the port's own font, so its layout is close to,
 not identical to, the original's Windows fonts. Settings are kept in `system.ini` beside the
-game archive (`language=english`, `japanese` or one of the codes below, `music=` 0 to 100);
-translations of the game's text are not part of this repository.
+game archive (`language=english`, `japanese` or one of the codes below, `music=` 0 to 100).
+
+The sign translations in `lang/` are **unofficial translations of nemoj's text, to be removed
+if nemoj asks**; see `lang/README.md`.
 
 The languages are those TreeFrogUI offers, less Arabic (the text here is drawn left to right,
 one character at a time): English, Japanese, German (`de_DE`), Spanish (`es_ES`), French
@@ -151,6 +153,7 @@ Run it with the folder that holds the game's ZIP archive: `castleofdemon <folder
 | `src/speedtest.c`, `src/ratelab.c` | device tests used to choose the picture rate |
 | `tools/` | test runners, picture comparison and research scripts |
 | `src/level.c`, `levels/` | the extra level: its builder and its recipe |
+| `lang/` | translations of the signs (unofficial: see `lang/README.md`) |
 | `docs/ENGINE-NOTES.md` | the data formats and engine behaviour |
 
 Some research scripts need local reference material that is not distributable and so is not here:
@@ -160,4 +163,5 @@ and, for command names, files from nemoj's ZGE (`re/zge-ref/`).
 ## Licence
 
 The port's own code is under the MIT licence (`LICENSE`). Third-party code keeps its own terms;
-see `NOTICE.md`. The licence says nothing about the game, which stays nemoj's.
+see `NOTICE.md`. The licence says nothing about the game, which stays nemoj's, nor about the
+translations of its signs in `lang/`.

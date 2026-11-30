@@ -1,0 +1,40 @@
+%flBenvenuto al Castello
+del Demonio!!%fm
+Sinistra e destra: muoversi
+Tasto A: saltare
+Tasto B: attaccare
+START: pausa
+Sconfiggere i mostri ridà salute
+Su: leggi un cartello e salva
+Per caricare, scegli Continue
+nella schermata del titolo%p
+
+Ogni moneta ridà 100 punti salute
+La tua salute non ha limiti!!
+
+%fsA proposito, puoi finire il gioco senza raccogliere monete.%fm%%Partita salvata.
+
+I nemici sembrano deboli,
+ma i loro colpi fanno male
+Gli spuntoni fanno molto male%%Partita salvata.
+
+In questo castello ci sono alcuni muri
+che si possono rompere%%Partita salvata.
+
+Attento alle palle di ferro più avanti!!%%Partita salvata.
+
+Questo castello ha due stanze del tesoro%%Partita salvata.
+
+I pavimenti ghiacciati sono scivolosi%%Partita salvata.
+
+Attento ai trabocchetti!!%%Partita salvata.
+
+Attento agli spuntoni nascosti
+dietro le staccionate!!%%Partita salvata.
+
+Il boss è vicino%%Partita salvata.
+
+↑← Stanza del boss%%Partita salvata.
+
+Colpisci con la spada mentre scivoli
+per fermarti%%

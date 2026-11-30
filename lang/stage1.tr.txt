@@ -1,0 +1,36 @@
+%flŞeytan Kalesi'ne
+hoş geldin!!%fm
+Sol ve sağ: hareket
+A düğmesi: zıplama
+B düğmesi: saldırı
+START: duraklatma
+Canavarları yenmek canını yeniler
+Yukarı: tabelayı oku ve oyunu kaydet
+Yüklemek için başlık ekranında
+Continue seç%p
+
+Her altın 100 can yeniler
+Canının üst sınırı yok!!
+
+%fsBu arada, hiç altın toplamadan da oyunu bitirebilirsin.%fm%%Oyun kaydedildi.
+
+Düşmanlar zayıf görünür ama vuruşları acıtır
+Dikenler çok acıtır%%Oyun kaydedildi.
+
+Bu kalede kırılabilen birkaç duvar var%%Oyun kaydedildi.
+
+İleride demir toplara dikkat!!%%Oyun kaydedildi.
+
+Bu kalede iki hazine odası var%%Oyun kaydedildi.
+
+Buzlu zemin kaygandır%%Oyun kaydedildi.
+
+Tuzak çukurlarına dikkat!!%%Oyun kaydedildi.
+
+Çitlerin arkasına gizlenmiş dikenlere dikkat!!%%Oyun kaydedildi.
+
+Boss yakında%%Oyun kaydedildi.
+
+↑← Boss odası%%Oyun kaydedildi.
+
+Kayarken durmak için kılıcını savur%%

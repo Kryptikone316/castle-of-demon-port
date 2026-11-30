@@ -1,0 +1,40 @@
+%fl¡¡Bienvenido al Castillo
+del Demonio!!%fm
+Izquierda y derecha: moverse
+Botón A: saltar
+Botón B: atacar
+START: pausa
+Vencer monstruos recupera salud
+Pulsa arriba para leer un cartel y guardar
+Para cargar, elige Continue
+en la pantalla de título%p
+
+Cada moneda recupera 100 de salud
+¡¡Tu salud no tiene límite!!
+
+%fsPor cierto, puedes terminar el juego sin recoger ninguna moneda.%fm%%Partida guardada.
+
+Los enemigos parecen débiles,
+pero sus golpes duelen
+Los pinchos duelen mucho%%Partida guardada.
+
+En este castillo hay algunas paredes
+que se pueden romper%%Partida guardada.
+
+¡¡Cuidado con las bolas de hierro
+más adelante!!%%Partida guardada.
+
+Este castillo tiene dos salas del tesoro%%Partida guardada.
+
+El suelo helado resbala%%Partida guardada.
+
+¡¡Cuidado con los fosos!!%%Partida guardada.
+
+¡¡Cuidado con los pinchos
+ocultos tras las vallas!!%%Partida guardada.
+
+El jefe está cerca%%Partida guardada.
+
+↑← Sala del jefe%%Partida guardada.
+
+Usa la espada mientras resbalas para frenar%%

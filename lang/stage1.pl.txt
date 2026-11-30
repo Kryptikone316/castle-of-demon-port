@@ -1,0 +1,38 @@
+%flWitaj w Zamku
+Demona!!%fm
+Lewo i prawo: ruch
+Przycisk A: skok
+Przycisk B: atak
+START: pauza
+Pokonywanie potworów przywraca zdrowie
+Góra: przeczytaj tabliczkę i zapisz grę
+Aby wczytać, wybierz Continue
+na ekranie tytułowym%p
+
+Każda moneta przywraca 100 zdrowia
+Twoje zdrowie nie ma limitu!!
+
+%fsA tak przy okazji: grę można ukończyć bez zbierania monet.%fm%%Gra zapisana.
+
+Wrogowie wyglądają na słabych,
+ale ich ciosy bolą
+Kolce bolą bardzo mocno%%Gra zapisana.
+
+W tym zamku jest kilka ścian,
+które można zburzyć%%Gra zapisana.
+
+Uwaga, dalej są żelazne kule!!%%Gra zapisana.
+
+W tym zamku są dwa skarbce%%Gra zapisana.
+
+Lodowa podłoga jest śliska%%Gra zapisana.
+
+Uwaga na zapadnie!!%%Gra zapisana.
+
+Uwaga na kolce ukryte za płotkami!!%%Gra zapisana.
+
+Boss jest blisko%%Gra zapisana.
+
+↑← Komnata bossa%%Gra zapisana.
+
+Machnij mieczem w ślizgu, aby się zatrzymać%%

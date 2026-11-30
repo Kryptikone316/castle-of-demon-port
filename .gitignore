@@ -13,7 +13,3 @@ __pycache__/
 # saves hold copies of the game's data
 *.dat
 *.dat.new
-
-# English translation of the game's messages: held back until its release is
-# decided (a translation is not covered by the game's distribution permission)
-/lang/

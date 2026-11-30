@@ -1,0 +1,40 @@
+%flBem-vindo ao
+Castelo do Demônio!!%fm
+Esquerda e direita: andar
+Botão A: pular
+Botão B: atacar
+START: pausar
+Derrotar monstros recupera a vida
+Cima: leia uma placa e salve o jogo
+Para carregar, escolha Continue
+na tela de título%p
+
+Cada moeda recupera 100 de vida
+Sua vida não tem limite!!
+
+%fsAliás, dá para terminar o jogo sem pegar nenhuma moeda.%fm%%Jogo salvo.
+
+Os inimigos parecem fracos,
+mas os golpes deles doem
+Os espinhos doem muito%%Jogo salvo.
+
+Neste castelo há algumas paredes
+que podem ser quebradas%%Jogo salvo.
+
+Cuidado com as bolas de ferro à frente!!%%Jogo salvo.
+
+Este castelo tem duas salas do tesouro%%Jogo salvo.
+
+O chão de gelo escorrega%%Jogo salvo.
+
+Cuidado com os fossos!!%%Jogo salvo.
+
+Cuidado com os espinhos escondidos
+atrás das cercas!!%%Jogo salvo.
+
+O chefe está perto%%Jogo salvo.
+
+↑← Sala do chefe%%Jogo salvo.
+
+Ataque com a espada enquanto desliza
+para parar%%
