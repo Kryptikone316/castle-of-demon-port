@@ -6,7 +6,7 @@ Przycisk B: atak
 START: pauza
 Pokonywanie potworów przywraca zdrowie
 Góra: przeczytaj tabliczkę i zapisz grę
-Aby wczytać, wybierz Continue
+Aby wczytać, wybierz „Kontynuuj”
 na ekranie tytułowym%p
 
 Każda moneta przywraca 100 zdrowia

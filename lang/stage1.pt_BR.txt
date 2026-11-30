@@ -6,7 +6,7 @@ Botão B: atacar
 START: pausar
 Derrotar monstros recupera a vida
 Cima: leia uma placa e salve o jogo
-Para carregar, escolha Continue
+Para carregar, escolha “Continuar”
 na tela de título%p
 
 Cada moeda recupera 100 de vida

@@ -76,7 +76,8 @@ static int append(uint16_t *out, int n, int max, int cp)
 
 /* The game's text, decoded to Unicode. Its welcome message names PC keys (and
  * has jump and attack the wrong way round); those three lines are replaced with
- * the handheld's buttons. */
+ * the handheld's buttons. A fourth names the title's "Continue", which is in
+ * Japanese on the port's Japanese title. */
 static int decode_cp932(const uint8_t *in, long len, uint16_t *out, int max)
 {
 	/* cp932 for the replacement lines */
@@ -84,6 +85,7 @@ static int decode_cp932(const uint8_t *in, long len, uint16_t *out, int max)
 		{ "Shift", "A\x83\x7b\x83\x5e\x83\x93\x82\xc5\x83\x57\x83\x83\x83\x93\x83\x76" },
 		{ "Z\x83\x4c\x81\x5b", "B\x83\x7b\x83\x5e\x83\x93\x82\xc5\x8d\x55\x8c\x82" },
 		{ "X\x83\x4c\x81\x5b", "START\x82\xc5\x83\x7c\x81\x5b\x83\x59" },
+		{ "\x83\x8d\x81[\x83h", "\x83\x8d\x81[\x83h\x82\xcd\x83^\x83""C\x83g\x83\x8b\x89\xe6\x96\xca\x82\xc5\x81u\x82\xc2\x82\xc3\x82\xab\x82\xa9\x82\xe7\x81v%p" },   /* the page ends here */
 	};
 	int n = 0, line_start = 1;
 	for (long i = 0; i < len; ) {

@@ -21,8 +21,9 @@ not made or endorsed by nemoj. It is free and must not be sold.
 * **Translations.** The files in `lang/` are unofficial translations of nemoj's text, to be removed
   if nemoj asks (`lang/README.md`). The port's MIT licence does not cover them.
 * **Built in:** stb_image (public domain or MIT), dr_mp3 (public domain or MIT-0), the font8x8 basic
-  table (public domain). Letters for the signs and the port's menus are pictures rendered from Noto
-  Sans CJK Bold and Noto Sans Bold (SIL Open Font License 1.1). Texts are in `licenses/`.
+  table (public domain). The letters of the signs and menus are pictures rendered from Noto Sans CJK
+  Bold and Noto Sans Bold (SIL Open Font License 1.1) and, for the translated title and pause menus,
+  DejaVu Sans and Serif Condensed Bold (the DejaVu fonts licence). Texts are in `licenses/`.
 * The display, audio and gamepad glue is derived from TreeFrogUI's pico286 SF3000 patch and
   picoarch's SF3000 code.
 * The box art (a floppy-disk illustration with the game's title) was supplied by the port author and

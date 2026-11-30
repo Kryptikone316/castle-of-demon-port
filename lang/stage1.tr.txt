@@ -7,7 +7,7 @@ START: duraklatma
 Canavarları yenmek canını yeniler
 Yukarı: tabelayı oku ve oyunu kaydet
 Yüklemek için başlık ekranında
-Continue seç%p
+“Devam” seçeneğini seç%p
 
 Her altın 100 can yeniler
 Canının üst sınırı yok!!

@@ -8,8 +8,8 @@ import sys,os,re,glob,subprocess,tempfile
 here=os.path.dirname(os.path.abspath(__file__)); root=os.path.join(here,'..')
 FONT=os.environ.get('COD_FONT','/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc')
 INDEX=os.environ.get('COD_FONT_INDEX','0'); ZH_INDEX=os.environ.get('COD_FONT_INDEX_ZH','2')
-# the handheld's button names used in the Japanese welcome message, and arrows
-EXTRA='ABXYのボタンでジャンプ攻撃ポーズSTARTセーブ←→↑↓！？。、'
+# the Japanese welcome message's replaced lines (message.c), and arrows
+EXTRA='ABXYのボタンでジャンプ攻撃ポーズSTARTセーブロードはタイトル画面で「つづきから」←→↑↓！？。、'
 # Latin with its accents (to U+017F), Russian, and the usual marks
 RANGES=[(32,127),(0xa0,0x180),(0x401,0x402),(0x410,0x450),(0x451,0x452),(0x2013,0x2015),(0x2018,0x201b),
         (0x201c,0x201f),(0x2026,0x2027),(0x2116,0x2117)]

@@ -25,6 +25,9 @@ ZG-Editor are included.
   the end of the file).
 - `third_party/stb_truetype.h`: stb_truetype by Sean Barrett and others, public domain or MIT;
   used only by `tools/bakefont.c` to make the font below.
+- `font_menu.h`: pictures of the letters of the translated title and pause menus, rendered from
+  DejaVu Sans and Serif Condensed Bold (`licenses/DejaVu-LICENSE.txt`) and Noto Sans CJK Bold
+  (`licenses/OFL-NotoSansCJK.txt`).
 - `font_msg.h`: pictures of the characters the signs and the port's menus need, rendered from
   Noto Sans CJK Bold, Japanese and simplified Chinese cuts (c) 2014-2021 Adobe
   (`licenses/OFL-NotoSansCJK.txt`), and, for Polish and Turkish, from Noto Sans Bold,

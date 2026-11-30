@@ -6,7 +6,7 @@ B-Taste: angreifen
 START: Pause
 Besiegte Monster geben Lebenskraft zurück
 Oben: Schild lesen und speichern
-Zum Laden im Titelmenü Continue wählen%p
+Zum Laden im Titelmenü „Weiter“ wählen%p
 
 Jede Münze gibt 100 Lebenskraft zurück
 Deine Lebenskraft hat keine Obergrenze!!

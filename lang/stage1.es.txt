@@ -6,7 +6,7 @@ Botón B: atacar
 START: pausa
 Vencer monstruos recupera salud
 Pulsa arriba para leer un cartel y guardar
-Para cargar, elige Continue
+Para cargar, elige «Continuar»
 en la pantalla de título%p
 
 Cada moneda recupera 100 de salud

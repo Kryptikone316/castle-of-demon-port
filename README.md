@@ -25,7 +25,8 @@ In it: the startup logo, title screen and menus, Continue, User Stage and the en
 maps, camera and health display; the knight's movement, attacks and collisions; signs, saving and
 pause; enemies, particles, the wave effect and fades; sound and music; an Options entry above Quit
 in the title and pause menus, in each menu's lettering; eleven languages for the signs and the
-port's own menus; Stage 1 Mirrored and Stage 1 Reimagined.
+menus; Stage 1 Mirrored and Stage 1 Reimagined. The translated title and pause menus are newer than
+that play and have not been tried on the handheld yet.
 
 Not confirmed: devices other than the SF3500, and the translations other than English by native
 speakers.
@@ -48,7 +49,10 @@ are drafts that no native speaker has looked over. The port's own menu words are
 `src/languages.h`. A translation of the signs is a file `<lang_dir>/stage1.<code>.txt`
 (`de`, `es`, `fr`, `it`, `pl`, `pt_BR`, `ru`, `tr`, `zh_CN`), UTF-8, with the marks of the
 game's own message files; without it the English one is shown, and without that the
-Japanese. The title and pause menus are the game's pictures and stay in English.
+Japanese. The title and pause menus change with the language too: in English they are the game's
+own pictures; in the others the port draws the words in the same styles, and each sign that names
+the title's "Continue" uses that language's word (in Japanese this changes one line of the game's
+own text).
 
 Compared with the original running under Wine, these are pixel-identical, from scripted key
 presses, on the PC build and on the MIPS build under QEMU: the steady logo; stage 1's opening,
@@ -141,6 +145,11 @@ again, up to five times.
 `tools/signfit.c` types out every sign in every language with the game's own engine and
 reports text that would fall off the board, or lines the board's width wraps; build it like the
 test runner and run `signfit <game.zip> <translations folder> [pictures folder]`.
+
+The letters of the translated title and pause menus, `src/font_menu.h`, are made by
+`python3 tools/bakemenu.py` from the words in `src/languages.h`, with DejaVu Condensed Bold and
+Noto Sans CJK Bold (it names the variables for their files). Run it again after changing those
+words.
 
 The font in `src/font_msg.h` is made by `python3 tools/bakefont.py <unpacked game> <translation
 files>`, from Noto Sans CJK Bold and, for Polish and Turkish, Noto Sans Bold (`COD_FONT` and

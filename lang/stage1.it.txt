@@ -6,7 +6,7 @@ Tasto B: attaccare
 START: pausa
 Sconfiggere i mostri ridà salute
 Su: leggi un cartello e salva
-Per caricare, scegli Continue
+Per caricare, scegli «Continua»
 nella schermata del titolo%p
 
 Ogni moneta ridà 100 punti salute

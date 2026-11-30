@@ -6,7 +6,7 @@ Bouton B : attaquer
 START : pause
 Vaincre des monstres rend de la vie
 Haut : lire un panneau et sauvegarder
-Pour charger, choisissez Continue
+Pour charger, choisissez « Continuer »
 à l'écran titre%p
 
 Chaque pièce rend 100 points de vie

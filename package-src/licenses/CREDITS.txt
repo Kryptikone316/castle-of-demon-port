@@ -15,6 +15,7 @@ Linked in
 Letter pictures
   Noto Sans CJK Bold, (c) 2014-2021 Adobe, SIL OFL 1.1 (OFL-NotoSansCJK.txt).
   Noto Sans Bold, Copyright 2015 Google LLC, SIL OFL 1.1 (OFL-NotoSans.txt).
+  DejaVu Sans and Serif Condensed Bold, the DejaVu fonts licence (DejaVu-LICENSE.txt).
 
 SF3500 layer
   The display, audio and gamepad glue (source: src/sf3500/) is derived from TreeFrogUI's pico286 SF3000 patch and

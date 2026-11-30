@@ -54,8 +54,8 @@ LANGUAGES
 ---------
 Options, Language: English, Japanese (the game's own), German, Spanish, French,
 Italian, Polish, Portuguese (Brazil), Russian, Turkish and Chinese
-(Simplified). The signs, the Options screen and the User Stage list change; the
-title and pause menus are the game's pictures and stay in English.
+(Simplified). The signs and every menu change, the title and pause menus
+included.
 
 The sign translations in the "lang" folder are unofficial translations of
 nemoj's text, to be removed if nemoj asks. They say what the game's signs say;
